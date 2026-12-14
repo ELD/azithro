@@ -1,13 +1,9 @@
-local uv = vim.uv or vim.loop
+local uv = vim.uv
 
 local M = {}
 local configured_path
-local temp_counter = 0
 
-local source_file = debug.getinfo(1, "S").source:gsub("^@", "")
-if source_file:sub(1, 1) ~= "/" then
-	source_file = vim.fs.joinpath(vim.fn.getcwd(), source_file)
-end
+local source_file = vim.fs.abspath(debug.getinfo(1, "S").source:sub(2))
 local bundled_lock = vim.fs.normalize(vim.fs.joinpath(vim.fs.dirname(source_file), "..", "..", "nvim-pack-lock.json"))
 
 local function fail(message)
@@ -25,19 +21,12 @@ local function absolute_path(path, label)
 	return normalized
 end
 
-local function missing_error(err)
-	return err and (err:match("^ENOENT:") or err:match("^ENOENT$")) ~= nil
-end
-
 local function lstat(path)
-	local stat, err = uv.fs_lstat(path)
-	if stat then
-		return stat
+	local stat, err, code = uv.fs_lstat(path)
+	if not stat and code ~= "ENOENT" then
+		fail("cannot inspect " .. path .. ": " .. tostring(err))
 	end
-	if missing_error(err) then
-		return nil
-	end
-	fail("cannot inspect " .. path .. ": " .. tostring(err))
+	return stat
 end
 
 local function is_store_path(path)
@@ -76,41 +65,32 @@ local function check_target(path)
 end
 
 local function read_file(path, allow_store_source)
-	local path_checked, stat
+	local stat
 	if allow_store_source then
-		path_checked = absolute_path(path)
-		stat = uv.fs_stat(path_checked)
-		if not stat then
-			return nil
-		end
-		if stat.type ~= "file" then
-			fail("bundled lock is not a regular file: " .. path_checked)
+		path = absolute_path(path)
+		stat = uv.fs_stat(path)
+		if stat and stat.type ~= "file" then
+			fail("bundled lock is not a regular file: " .. path)
 		end
 	else
-		path_checked, stat = check_target(path)
-		if not stat then
-			return nil
-		end
+		path, stat = check_target(path)
 	end
-	local fd, err = uv.fs_open(path_checked, "r", 438)
-	if not fd then
-		fail("cannot open " .. path_checked .. ": " .. tostring(err))
+	if not stat then
+		return nil
 	end
-	local chunks, offset = {}, 0
-	while offset < stat.size do
-		local chunk, read_err = uv.fs_read(fd, math.min(65536, stat.size - offset), offset)
-		if not chunk or #chunk == 0 then
-			pcall(uv.fs_close, fd)
-			fail("cannot read " .. path_checked .. ": " .. tostring(read_err or "unexpected end of file"))
-		end
-		chunks[#chunks + 1] = chunk
-		offset = offset + #chunk
+	local file, err = io.open(path, "rb")
+	if not file then
+		fail("cannot open " .. path .. ": " .. tostring(err))
 	end
-	local close_ok, close_err = uv.fs_close(fd)
-	if not close_ok then
-		fail("cannot close " .. path_checked .. ": " .. tostring(close_err))
+	local data, read_err = file:read("*a")
+	local closed, close_err = file:close()
+	if not data or #data < stat.size then
+		fail("cannot read " .. path .. ": " .. tostring(read_err or "unexpected end of file"))
 	end
-	return table.concat(chunks)
+	if not closed then
+		fail("cannot close " .. path .. ": " .. tostring(close_err))
+	end
+	return data, stat
 end
 
 local function object(value)
@@ -140,37 +120,25 @@ local function validate_lock(data, path)
 		if not valid_string(plugin.rev, 256) or plugin.rev:find("%s") or not valid_string(plugin.src, 4096) then
 			fail("invalid plugin entry " .. name .. " in " .. path .. ": rev and src must be non-empty strings")
 		end
-		if plugin.name ~= nil and (not valid_string(plugin.name, 255) or plugin.name ~= name) then
+		if plugin.name ~= nil and plugin.name ~= name then
 			fail("invalid plugin entry " .. name .. " in " .. path .. ": name must match its key")
 		end
 	end
-	return decoded
 end
 
 local function validated_file(path, required, allow_store_source)
 	local data = read_file(path, allow_store_source)
-	if data == nil then
-		if required then
-			fail("lockfile does not exist: " .. path)
-		end
-		return nil
+	if data then
+		validate_lock(data, path)
+	elseif required then
+		fail("lockfile does not exist: " .. path)
 	end
-	validate_lock(data, path)
 	return data
 end
 
 local function same_stat(a, b)
-	if not a or not b then
-		return a == b
-	end
-	for _, key in ipairs({ "dev", "ino", "mode", "size" }) do
-		if a[key] ~= b[key] then
-			return false
-		end
-	end
-	for _, key in ipairs({ "mtime", "ctime" }) do
-		local at, bt = a[key] or {}, b[key] or {}
-		if at.sec ~= bt.sec or at.nsec ~= bt.nsec then
+	for _, key in ipairs({ "dev", "ino", "mode", "size", "mtime", "ctime" }) do
+		if not vim.deep_equal(a[key], b[key]) then
 			return false
 		end
 	end
@@ -178,14 +146,13 @@ local function same_stat(a, b)
 end
 
 local function file_snapshot(path)
-	local checked_path, before = check_target(path)
+	local data, before = read_file(path)
 	if not before then
 		return nil
 	end
-	local data = read_file(checked_path)
-	local _, after = check_target(checked_path)
-	if not data or not after or not same_stat(before, after) then
-		fail("lockfile changed while being inspected: " .. checked_path)
+	local _, after = check_target(path)
+	if not after or not same_stat(before, after) then
+		fail("lockfile changed while being inspected: " .. path)
 	end
 	return { data = data, stat = after }
 end
@@ -197,147 +164,87 @@ local function same_snapshot(a, b)
 	return a.data == b.data and same_stat(a.stat, b.stat)
 end
 
-local function mkdir_parent(path)
+local function ensure_parent(path)
 	local parent = vim.fs.dirname(path)
 	local stat = lstat(parent)
 	if not stat then
-		local result = vim.fn.mkdir(parent, "p")
-		if result == 0 and not lstat(parent) then
-			fail("cannot create parent directory: " .. parent)
-		end
+		vim.fn.mkdir(parent, "p")
 		stat = lstat(parent)
 	end
 	if not stat or stat.type ~= "directory" then
 		fail("parent is not a directory: " .. parent)
 	end
+	return parent
 end
 
 local function atomic_write(path, data, expected_snapshot)
 	path = check_target(path)
-	mkdir_parent(path)
-	local dir = vim.fs.dirname(path)
-	local temp
-	local fd
-	for _ = 1, 20 do
-		temp_counter = temp_counter + 1
-		local nonce = tostring(uv.hrtime and uv.hrtime() or os.time()) .. "-" .. tostring(temp_counter)
-		temp = vim.fs.joinpath(dir, "." .. vim.fs.basename(path) .. ".azithro-tmp-" .. nonce)
-		fd = uv.fs_open(temp, "wx", 384)
-		if fd then
-			break
-		end
-	end
+	local dir = ensure_parent(path)
+	local fd, temp = uv.fs_mkstemp(vim.fs.joinpath(dir, ".azithro-tmp-XXXXXX"))
 	if not fd then
-		fail("cannot create temporary lockfile beside " .. path)
+		fail("cannot create temporary lockfile beside " .. path .. ": " .. tostring(temp))
 	end
 
-	local function cleanup()
-		if fd then
-			pcall(uv.fs_close, fd)
-			fd = nil
-		end
-		if temp then
-			pcall(uv.fs_unlink, temp)
-		end
-	end
-
-	local offset = 0
-	while offset < #data do
-		local called, written, write_err = pcall(uv.fs_write, fd, data:sub(offset + 1), offset)
-		if not called or not written or written <= 0 then
-			cleanup()
-			fail("cannot write temporary lockfile for " .. path .. ": " .. tostring(called and (write_err or "short write") or written))
-		end
-		offset = offset + written
-	end
-	if uv.fs_fsync then
-		pcall(uv.fs_fsync, fd)
-	end
-	local close_called, close_ok, close_err = pcall(uv.fs_close, fd)
-	fd = nil
-	if not close_called or not close_ok then
-		cleanup()
-		fail("cannot close temporary lockfile for " .. path .. ": " .. tostring(close_called and close_err or close_ok))
-	end
-
-	-- Compare against the decision-time snapshot just before installing. New files use
-	-- a hard link so an intervening creator gets EEXIST rather than being overwritten.
-	local snap_ok, current_snapshot = pcall(file_snapshot, path)
-	if not snap_ok then
-		cleanup()
-		error(current_snapshot, 0)
-	end
-	if not same_snapshot(current_snapshot, expected_snapshot) then
-		cleanup()
-		fail("lockfile changed during operation; refusing to overwrite: " .. path)
-	end
-	if expected_snapshot == nil then
-		if not uv.fs_link then
-			cleanup()
-			fail("cannot install new lockfile without no-clobber link support: " .. path)
-		end
-		local called, linked, link_err = pcall(uv.fs_link, temp, path)
-		if not called or not linked then
-			cleanup()
-			if tostring(called and link_err or linked):match("EEXIST") then
-				fail("lockfile appeared during operation; refusing to overwrite: " .. path)
+	local ok, err = pcall(function()
+		local offset = 0
+		while offset < #data do
+			local written, write_err = uv.fs_write(fd, data:sub(offset + 1), offset)
+			if not written or written <= 0 then
+				fail("cannot write temporary lockfile for " .. path .. ": " .. tostring(write_err or "short write"))
 			end
-			fail("cannot exclusively install " .. path .. ": " .. tostring(called and link_err or linked))
+			offset = offset + written
 		end
+		pcall(uv.fs_fsync, fd)
+		local closed, close_err = uv.fs_close(fd)
+		fd = nil
+		if not closed then
+			fail("cannot close temporary lockfile for " .. path .. ": " .. tostring(close_err))
+		end
+
+		-- Rename is atomic, but cannot compare-and-swap against other native writers.
+		if not same_snapshot(file_snapshot(path), expected_snapshot) then
+			fail("lockfile changed during operation; refusing to overwrite: " .. path)
+		end
+		if expected_snapshot then
+			local renamed, rename_err = uv.fs_rename(temp, path)
+			if not renamed then
+				fail("cannot atomically replace " .. path .. ": " .. tostring(rename_err))
+			end
+			temp = nil
+		else
+			-- Linking a new file fails rather than overwriting an intervening creator.
+			local linked, link_err, code = uv.fs_link(temp, path)
+			if code == "EEXIST" then
+				fail("lockfile appeared during operation; refusing to overwrite: " .. path)
+			elseif not linked then
+				fail("cannot exclusively install " .. path .. ": " .. tostring(link_err))
+			end
+		end
+	end)
+	if fd then
+		pcall(uv.fs_close, fd)
+	end
+	if temp then
 		pcall(uv.fs_unlink, temp)
-		temp = nil
-		return
 	end
-
-	-- Existing destinations are replaced atomically, but rename is not a CAS against
-	-- native writers. Snapshot comparison catches ordinary intervening writes; stop
-	-- other Neovim processes when using bang to avoid the remaining check/rename race.
-	local called, renamed, rename_err = pcall(uv.fs_rename, temp, path)
-	if not called or not renamed then
-		cleanup()
-		fail("cannot atomically replace " .. path .. ": " .. tostring(called and rename_err or renamed))
-	end
-	temp = nil
-end
-
-local function same_file(a, b)
-	return real_path(a) == real_path(b)
-end
-
-local function set_lock(path)
-	vim.o.packlockfile = path
-	configured_path = path
-end
-
-local function resolve_override(opts)
-	if opts.path ~= nil then
-		return opts.path
-	end
-	return vim.env.AZITHRO_PACK_LOCK
-end
-
-local function notify(message, level)
-	if vim.notify then
-		vim.notify(message, level)
+	if not ok then
+		error(err, 0)
 	end
 end
 
 local function install_commands()
-	if not vim.api or not vim.api.nvim_create_user_command then
-		return
-	end
 	vim.api.nvim_create_user_command("AzithroLockExport", function(opts)
 		local ok, err = pcall(M.export, opts.fargs[1], opts.bang)
 		if ok then
-			notify("Azithro lock exported to " .. opts.fargs[1], vim.log.levels.INFO)
+			vim.notify("Azithro lock exported to " .. opts.fargs[1], vim.log.levels.INFO)
 		else
-			notify(tostring(err), vim.log.levels.ERROR)
+			vim.notify(tostring(err), vim.log.levels.ERROR)
 		end
 	end, { nargs = 1, bang = true, complete = "file", force = true, desc = "Export the active vim.pack lockfile" })
 	vim.api.nvim_create_user_command("AzithroLockRefresh", function(opts)
 		local ok, err = pcall(M.refresh, opts.bang)
 		if not ok then
-			notify(tostring(err), vim.log.levels.ERROR)
+			vim.notify(tostring(err), vim.log.levels.ERROR)
 		end
 	end, { nargs = 0, bang = true, force = true, desc = "Refresh the active vim.pack lockfile from the bundled lock" })
 end
@@ -352,14 +259,16 @@ function M.setup(opts)
 	if vim.fn.exists("+packlockfile") ~= 1 then
 		fail("Neovim lacks 'packlockfile' support; use a compatible pinned nightly (Neovim 0.13+)")
 	end
-	local override = resolve_override(opts)
+	local override = opts.path
+	if override == nil then
+		override = vim.env.AZITHRO_PACK_LOCK
+	end
 	local using_override = override ~= nil and override ~= ""
-	local config_path = vim.fs.normalize(vim.fs.joinpath(vim.fn.stdpath("config"), "nvim-pack-lock.json"))
 	local target
 	if using_override then
 		target = absolute_path(override, "override path")
 	else
-		target = absolute_path(config_path, "config lockfile")
+		target = absolute_path(vim.fs.joinpath(vim.fn.stdpath("config"), "nvim-pack-lock.json"), "config lockfile")
 		if is_store_path(target) or is_store_path(real_path(target)) then
 			fail("default config lockfile is in an immutable store; set AZITHRO_PACK_LOCK to an absolute writable lockfile path")
 		end
@@ -367,18 +276,30 @@ function M.setup(opts)
 	check_target(target)
 
 	local bundled_data = validated_file(bundled_lock, true, true)
-	if using_override then
-		local existing = validated_file(target, false)
-		if not existing then
-			atomic_write(target, bundled_data, nil)
-		end
-	else
-		-- The config lock is the tracked default; never replace or seed it from the bundle.
-		validated_file(target, false)
+	-- Validate both paths, but only seed an absent override.
+	local existing = validated_file(target, false)
+	if using_override and not existing then
+		atomic_write(target, bundled_data, nil)
 	end
-	set_lock(target)
+	vim.o.packlockfile = target
+	configured_path = target
 	install_commands()
 	return target
+end
+
+local function replace_lock(target, data, force, conflict)
+	local snapshot = file_snapshot(target)
+	if snapshot then
+		validate_lock(snapshot.data, target)
+		if snapshot.data == data then
+			return false
+		end
+		if not force then
+			fail(conflict)
+		end
+	end
+	atomic_write(target, data, snapshot)
+	return true
 end
 
 --- Copy the active lockfile to an explicit absolute checkout filename.
@@ -388,21 +309,14 @@ function M.export(path, force)
 	end
 	local target = check_target(absolute_path(path, "export target"))
 	local source_data = validated_file(configured_path, true)
-	if same_file(target, configured_path) then
+	if real_path(target) == real_path(configured_path) then
 		return true, "source and target are the same file"
 	end
-	local snapshot = file_snapshot(target)
-	local existing = snapshot and snapshot.data or nil
-	if existing then
-		validate_lock(existing, target)
-	end
-	if existing == source_data then
+	local changed = replace_lock(target, source_data, force,
+		"export target already exists with different contents; use :AzithroLockExport! to replace it")
+	if not changed then
 		return true, "target is already current"
 	end
-	if existing and not force then
-		fail("export target already exists with different contents; use :AzithroLockExport! to replace it")
-	end
-	atomic_write(target, source_data, snapshot)
 	return true
 end
 
@@ -413,22 +327,15 @@ function M.refresh(force)
 	end
 	local bundled_data = validated_file(bundled_lock, true, true)
 	local target = check_target(configured_path)
-	if same_file(target, bundled_lock) then
+	if real_path(target) == real_path(bundled_lock) then
 		return true, "active lock is the bundled lock"
 	end
-	local snapshot = file_snapshot(target)
-	local existing = snapshot and snapshot.data or nil
-	if existing then
-		validate_lock(existing, target)
-	end
-	if existing == bundled_data then
+	local changed = replace_lock(target, bundled_data, force,
+		"active lock differs from the bundled lock; use :AzithroLockRefresh! to replace it")
+	if not changed then
 		return true, "active lock is already current"
 	end
-	if existing and not force then
-		fail("active lock differs from the bundled lock; use :AzithroLockRefresh! to replace it")
-	end
-	atomic_write(target, bundled_data, snapshot)
-	notify("Lock refreshed. RESTART Neovim before running :ZPack restore; vim.pack caches lock data at first use.", vim.log.levels.WARN)
+	vim.notify("Lock refreshed. RESTART Neovim before running :ZPack restore; vim.pack caches lock data at first use.", vim.log.levels.WARN)
 	return true
 end
 

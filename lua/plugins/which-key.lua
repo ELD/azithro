@@ -4,9 +4,6 @@ return {
   opts = {
     preset = "modern",
     delay = 400,
-    icons = {
-      mappings = true,
-    },
     spec = {
       { "<leader>a", group = "api" },
       { "<leader>b", group = "buffer" },
@@ -15,11 +12,14 @@ return {
       { "<leader>f", group = "find" },
       { "<leader>g", group = "git" },
       { "<leader>gh", group = "hunks" },
+      { "<leader>h", group = "harpoon" },
       { "<leader>m", group = "markdown" },
       { "<leader>o", group = "outline" },
       { "<leader>s", group = "search" },
       { "<leader>t", group = "test" },
+      { "<leader>T", group = "tab" },
       { "<leader>u", group = "ui" },
+      { "<leader>w", group = "window" },
       { "<leader>x", group = "diagnostics" },
     },
   },

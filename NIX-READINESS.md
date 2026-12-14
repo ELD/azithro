@@ -13,6 +13,38 @@ build evidence from the previous Nix-tool-wrapper design is labeled below.
 Actual builds and real Mason workflows remain pending; this is not approval for
 activation.
 
+**Installed-state observation (2026-12-13):** On the inspected Darwin
+profile, `~/.config/nvim` points through Home Manager to a filtered Nix-store
+source. The editable checkout links resolve to the Azithro working tree but
+are not the active config link. The installed wrapper sets
+`NVIM_APPNAME=nvim`, `AZITHRO_TOOL_PROVIDER=mason`, and a state-directory pack
+lock. The system flake pins Azithro to current Git `HEAD` (`1da53cc`), and the
+installed bundle's lock matches that revision. The working tree has additional
+W1–W4 edits and lock changes that are not in the pin; the mutable state lock
+differs from both. The installed source lacks the new format, suite/rerun, and
+Rust run/debug mapping declarations found in the working tree. Both installed and current
+`config.pack` seed the mutable lock only when absent, so an existing lock is not
+replaced by startup or Nix rollback; adopting the bundled manifest remains an
+explicit refresh/restart/restore operation.
+
+**M5 runtime check (2026-12-13):** Two headless Darwin probes used
+`neovim-unwrapped-8a7d6a8/bin/nvim` (`v0.14.0-nightly+8a7d6a8`), disposable
+HOME/XDG roots, copies of each app's cached plugins and Mason data, and disabled
+parser installation. All 45 installed plugin HEADs per app matched that app's
+active manifest. Both reported `config.runtime.tool_provider = "mason"`.
+
+| Launch | Config and data under temporary XDG roots | Active `nvim-pack-lock.json` | Normal mappings |
+| --- | --- | --- | --- |
+| Unwrapped development settings, working-tree copy | `$XDG_CONFIG_HOME/azithro`, `$XDG_DATA_HOME/azithro` | Config directory, ZPack `ec09994c` | `SPC dp`, `uf`, `uF`, `ta`, `tl` present; `dR` and `dD` local to Rust, absent in text |
+| Copy of `/etc/profiles/per-user/edattore/bin/nvim`, original store init | `$XDG_CONFIG_HOME/nvim` linked to `/nix/store/dfz49maam5bjws51f5br91dma77c3ckr-source`, `$XDG_DATA_HOME/nvim` | Redirected copy under `$XDG_STATE_HOME/nvim`, ZPack `27b93dd6` | All seven absent, including `dR` and `dD` in Rust |
+
+The wrapper hard-codes the live lock path, so the probe redirected it before
+sideloading init. This confirms the deployment difference, not execution of
+the mapped actions. The isolated offline suite also passed, including V4's
+native restore fixture. No host build, activation or generation rollback was
+tested. The user-reported W1–W4 acceptance in [BACKLOG.md](BACKLOG.md) and
+these probes do not close C3–C5.
+
 ## Decisions and boundaries
 
 - Nix owns Neovim, the Lua configuration, base utilities, runtimes, and
@@ -123,7 +155,7 @@ activation.
   input, replacing SigmaVim wiring, independent editable checkout paths, wrapper
   app-name ownership, evaluation/build and activation boundaries. Root README
   documents runtime settings, lock updates, export, refresh and rollback.
-- [x] **V1 — Offline regressions.** `bash tests/run.sh` checks 47 Lua files plus
+- [x] **V1 — Offline regressions.** `bash tests/run.sh` checks Lua syntax plus
   runtime settings, TS preferences, ESLint ownership, provider-specific specs,
   debugger/Rust adapter definitions, UI/Stitchr/AI optionality, native hooks,
   `.envrc` safety and lock validation/concurrency guards.
@@ -150,16 +182,20 @@ activation.
 ## 5. External cutover gates — remaining work
 
 - [ ] **C1 — Publish a reviewed revision.** Review/commit intended config/lock
-  changes, including the currently untracked Cendre spec and all readiness files;
-  publish to `github:ELD/azithro`. The checkout still has no Git remote configured.
+  changes and readiness updates, then publish to `github:ELD/azithro`. The
+  earlier notes about an untracked Cendre spec and no configured remote describe
+  the prior review; that spec is now tracked and `origin` is configured. The
+  current W1–W4 working-tree changes are not part of `HEAD` or the system pin.
   Do not commit unrelated `test-rust` edits implicitly.
 - [ ] **C2 — Wire and pin the system flake.** Wiring is implemented: added
   `github:ELD/azithro`, imported/enabled its module, removed old SigmaVim config
   deployment, and assigned the independent editable path. Existing Neovim
   package/aliases/providers and Ghostty root behavior are preserved. The tools
-  updater includes Azithro. **Pending after C1:** run `nix flake update azithro`,
-  review/commit the resulting lock, and evaluate the actual configurations.
-  The stale SigmaVim lock node is intentionally not fabricated/replaced by hand.
+  updater includes Azithro. **Current pin observation:** the system lock already
+  points to Azithro `HEAD`, not the uncommitted W1–W4 working tree. After
+  publishing reviewed changes, update/review the pin if needed and evaluate the
+  actual configurations. Those evaluations remain pending. The stale SigmaVim
+  lock node is intentionally not fabricated/replaced by hand.
 - [ ] **C2a — Retire the legacy submodule safely.** Preserve/recover its dirty
   working tree first; then remove the old gitlink/.gitmodules registration in a
   separate change. Review recursive CI checkout and SSH credential requirements.
@@ -186,20 +222,29 @@ activation.
 
 ```sh
 bash tests/run.sh
+bash tests/run.sh --smoke-mason
 bash tests/run.sh --smoke
 NVIM_TEST=/path/to/compatible/neovim/bin/nvim bash tests/run.sh --smoke
 nixfmt --check nix/home-manager.nix nix/tools.nix nix/check.nix
 # Pinned standalone evaluation/build commands: nix/README.md.
 ```
 
-- The offline suite passes on unwrapped `v0.13.0-nightly+544d8cd`.
+- The offline runner passed on unwrapped `v0.13.0-nightly+8cf5599` and
+  `v0.14.0-nightly+8a7d6a8` with disposable config and data paths. See
+  [the runner instructions](tests/README.md) for binary selection and isolation.
 - Current `nix/check.nix` immutable/editable evaluations pass for
   `aarch64-darwin` and `x86_64-linux` using current system-flake inputs; Nix
   formatting and parse checks pass. These checks were read-only; no builds or
   activation were performed.
-- `bash tests/run.sh --smoke` remains on the explicit externally provisioned
-  `AZITHRO_TOOL_PROVIDER=nix` path and does not validate the Home Manager
-  Mason-default wrapper. The previously recorded smoke runs below are historical.
+- **M3 (2026-12-13, arm64 Darwin):** `--smoke-mason` passed with the provider
+  unset on `v0.14.0-nightly+8a7d6a8`. The real Mason integrations loaded with
+  registry refresh disabled and no installed Mason packages. `--smoke` passed
+  with explicit `AZITHRO_TOOL_PROVIDER=nix` on `v0.13.0-nightly+8cf5599`.
+  Both installed all 45 locked plugins, verified native Blink Pairs matching
+  and checked `:DapNew` and launch discovery after loading Neotest first.
+  Neither run exercised the Home Manager wrapper, Mason tool installation,
+  real adapter sessions, Tree-sitter compilation or interactive UI. C3–C5
+  remain open.
 - Historical standalone Nix checks used Nixpkgs
   `419fe0f449b3fbe3bdd53d9840288db4509ec32e`, Home Manager
   `7b4c5ec4bedaf1e062bbc1bcaeddbc6bd242aa1b`, nightly overlay

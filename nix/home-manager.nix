@@ -106,6 +106,20 @@ in
   options.programs.azithro = {
     enable = lib.mkEnableOption "the Azithro Neovim distribution";
 
+    toolProvider = lib.mkOption {
+      type = lib.types.enum [
+        "mason"
+        "nix"
+      ];
+      default = "mason";
+      description = ''
+        Editor tool provider. Mason owns servers, formatters, linters and
+        adapters by default. Nix mode requires externally provisioned editor
+        tools and preserves inherited adapter override variables; this module
+        does not install a Nix editor-tool bundle.
+      '';
+    };
+
     configSource = lib.mkOption {
       type = lib.types.path;
       default = ../.;
@@ -205,7 +219,7 @@ in
         "nvim"
         "--set"
         "AZITHRO_TOOL_PROVIDER"
-        "mason"
+        cfg.toolProvider
         "--set"
         "AZITHRO_EXPERIMENTAL_UI"
         (boolValue cfg.experimentalUI)
@@ -218,6 +232,8 @@ in
         "--set"
         "AZITHRO_AI_MODEL"
         cfg.ai.model
+      ]
+      ++ lib.optionals (cfg.toolProvider == "mason") [
         # Mason owns adapters too; do not inherit external-provider overrides.
         "--unset"
         "AZITHRO_JS_DEBUG_COMMAND"

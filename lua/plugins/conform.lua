@@ -1,36 +1,37 @@
+local tools = require("config.tools")
+local format = require("config.format")
+
+local formatters = {}
+for _, name in ipairs(tools.formatters) do
+  formatters[name] = { command = function() return tools.command(name) end }
+end
+
+local by_ft = {
+  go = { "goimports", "gofumpt" },
+  lua = { "stylua" },
+  rust = { "rustfmt" },
+  sh = { "shfmt" },
+  toml = { "taplo" },
+}
+for _, ft in ipairs({
+  "css", "graphql", "html", "javascript", "javascriptreact", "json", "jsonc",
+  "markdown", "typescript", "typescriptreact", "yaml",
+}) do
+  by_ft[ft] = { "prettierd", "prettier", stop_after_first = true }
+end
+
 return {
   "stevearc/conform.nvim",
   event = { "BufReadPre", "BufNewFile" },
+  keys = {
+    { "<leader>uf", format.toggle_buffer, desc = "Toggle Buffer Format on Save" },
+    { "<leader>uF", format.toggle_session, desc = "Toggle Session Format on Save" },
+    { "<leader>cf", function() require("conform").format({ async = true, lsp_format = "fallback" }) end,
+      mode = { "n", "x" }, desc = "Format Buffer/Selection" },
+  },
   opts = {
-    formatters_by_ft = {
-      css = { "prettierd", "prettier", stop_after_first = true },
-      go = { "goimports", "gofumpt" },
-      graphql = { "prettierd", "prettier", stop_after_first = true },
-      html = { "prettierd", "prettier", stop_after_first = true },
-      javascript = { "prettierd", "prettier", stop_after_first = true },
-      javascriptreact = { "prettierd", "prettier", stop_after_first = true },
-      json = { "prettierd", "prettier", stop_after_first = true },
-      jsonc = { "prettierd", "prettier", stop_after_first = true },
-      lua = { "stylua" },
-      markdown = { "prettierd", "prettier", stop_after_first = true },
-      rust = { "rustfmt" },
-      sh = { "shfmt" },
-      toml = { "taplo" },
-      typescript = { "prettierd", "prettier", stop_after_first = true },
-      typescriptreact = { "prettierd", "prettier", stop_after_first = true },
-      yaml = { "prettierd", "prettier", stop_after_first = true },
-    },
-    format_on_save = function(bufnr)
-      local disabled_filetypes = {
-        c = true,
-        cpp = true,
-      }
-
-      return {
-        async = false,
-        lsp_format = disabled_filetypes[vim.bo[bufnr].filetype] and "never" or "fallback",
-        timeout_ms = 1000,
-      }
-    end,
+    formatters = formatters,
+    formatters_by_ft = by_ft,
+    format_on_save = format.on_save,
   },
 }

@@ -2,11 +2,9 @@ return {
   "stevearc/aerial.nvim",
   event = { "BufReadPost", "BufNewFile" },
   opts = {
-    attach_mode = "window",
     backends = { "lsp", "treesitter", "markdown", "man" },
     filter_kind = false,
     layout = {
-      default_direction = "prefer_right",
       max_width = { 40, 0.3 },
       min_width = 28,
     },

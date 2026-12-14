@@ -1,3 +1,7 @@
+local function picker(lhs, source, desc)
+  return { lhs, function() Snacks.picker[source]() end, desc = desc }
+end
+
 local function show_zpack_plugins()
   local ok, api = pcall(require, "zpack.api")
   if not ok then
@@ -67,86 +71,75 @@ return {
     explorer = { enabled = true },
     indent = { enabled = true },
     input = { enabled = true },
-    notifier = {
-      enabled = true,
-      timeout = 3000,
-    },
+    notifier = { enabled = true },
     picker = { enabled = true, layout = { preset = "sidebar", position = "right" } },
     quickfile = { enabled = true },
     scope = { enabled = true },
     scroll = { enabled = true },
     statuscolumn = { enabled = true },
     words = { enabled = true },
-    styles = {
-      notification = {
-        -- wo = { wrap = true } -- Wrap notifications
-      }
-    }
   },
   keys = {
-    -- Top Pickers & Explorer
-    { "<leader><space>", function() Snacks.picker.smart() end, desc = "Smart Find Files" },
-    { "<leader>,", function() Snacks.picker.buffers() end, desc = "Buffers" },
-    { "<leader>/", function() Snacks.picker.grep() end, desc = "Grep" },
-    { "<leader>:", function() Snacks.picker.command_history() end, desc = "Command History" },
+    picker("<leader><space>", "smart", "Smart Find Files"),
+    picker("<leader>,", "buffers", "Buffers"),
+    picker("<leader>/", "grep", "Grep"),
+    picker("<leader>:", "command_history", "Command History"),
     { "<leader>e", function() Snacks.explorer({ layout = { layout = { position = "right" } } }) end, desc = "File Explorer" },
-    -- find
-    { "<leader>fb", function() Snacks.picker.buffers() end, desc = "Buffers" },
+
+    picker("<leader>fb", "buffers", "Buffers"),
     { "<leader>fc", function() Snacks.picker.files({ cwd = vim.fn.stdpath("config") }) end, desc = "Find Config File" },
-    { "<leader>ff", function() Snacks.picker.files() end, desc = "Find Files" },
-    { "<leader>fg", function() Snacks.picker.git_files() end, desc = "Find Git Files" },
-    { "<leader>fp", function() Snacks.picker.projects() end, desc = "Projects" },
-    { "<leader>fr", function() Snacks.picker.recent() end, desc = "Recent" },
-    -- git
-    { "<leader>gb", function() Snacks.picker.git_branches() end, desc = "Git Branches" },
-    { "<leader>gl", function() Snacks.picker.git_log() end, desc = "Git Log" },
-    { "<leader>gL", function() Snacks.picker.git_log_line() end, desc = "Git Log Line" },
-    { "<leader>gs", function() Snacks.picker.git_status() end, desc = "Git Status" },
-    { "<leader>gS", function() Snacks.picker.git_stash() end, desc = "Git Stash" },
-    { "<leader>gd", function() Snacks.picker.git_diff() end, desc = "Git Diff (Hunks)" },
-    { "<leader>gf", function() Snacks.picker.git_log_file() end, desc = "Git Log File" },
-    -- gh
-    { "<leader>gi", function() Snacks.picker.gh_issue() end, desc = "GitHub Issues (open)" },
+    picker("<leader>ff", "files", "Find Files"),
+    picker("<leader>fg", "git_files", "Find Git Files"),
+    picker("<leader>fp", "projects", "Projects"),
+    picker("<leader>fr", "recent", "Recent"),
+
+    picker("<leader>gb", "git_branches", "Git Branches"),
+    picker("<leader>gl", "git_log", "Git Log"),
+    picker("<leader>gL", "git_log_line", "Git Log Line"),
+    picker("<leader>gs", "git_status", "Git Status"),
+    picker("<leader>gS", "git_stash", "Git Stash"),
+    picker("<leader>gd", "git_diff", "Git Diff (Hunks)"),
+    picker("<leader>gf", "git_log_file", "Git Log File"),
+    picker("<leader>gi", "gh_issue", "GitHub Issues (open)"),
     { "<leader>gI", function() Snacks.picker.gh_issue({ state = "all" }) end, desc = "GitHub Issues (all)" },
-    { "<leader>gp", function() Snacks.picker.gh_pr() end, desc = "GitHub Pull Requests (open)" },
+    picker("<leader>gp", "gh_pr", "GitHub Pull Requests (open)"),
     { "<leader>gP", function() Snacks.picker.gh_pr({ state = "all" }) end, desc = "GitHub Pull Requests (all)" },
-    -- Grep
-    { "<leader>sB", function() Snacks.picker.grep_buffers() end, desc = "Grep Open Buffers" },
-    { "<leader>sg", function() Snacks.picker.grep() end, desc = "Grep" },
+
+    picker("<leader>sB", "grep_buffers", "Grep Open Buffers"),
+    picker("<leader>sg", "grep", "Grep"),
     { "<leader>sw", function() Snacks.picker.grep_word() end, desc = "Visual selection or word", mode = { "n", "x" } },
-    -- search
-    { '<leader>s"', function() Snacks.picker.registers() end, desc = "Registers" },
-    { '<leader>s/', function() Snacks.picker.search_history() end, desc = "Search History" },
-    { "<leader>sa", function() Snacks.picker.autocmds() end, desc = "Autocmds" },
-    { "<leader>sb", function() Snacks.picker.lines() end, desc = "Buffer Lines" },
-    { "<leader>sc", function() Snacks.picker.command_history() end, desc = "Command History" },
-    { "<leader>sC", function() Snacks.picker.commands() end, desc = "Commands" },
-    { "<leader>sd", function() Snacks.picker.diagnostics() end, desc = "Diagnostics" },
-    { "<leader>sD", function() Snacks.picker.diagnostics_buffer() end, desc = "Buffer Diagnostics" },
-    { "<leader>sh", function() Snacks.picker.help() end, desc = "Help Pages" },
-    { "<leader>sH", function() Snacks.picker.highlights() end, desc = "Highlights" },
-    { "<leader>si", function() Snacks.picker.icons() end, desc = "Icons" },
-    { "<leader>sj", function() Snacks.picker.jumps() end, desc = "Jumps" },
-    { "<leader>sk", function() Snacks.picker.keymaps() end, desc = "Keymaps" },
-    { "<leader>sl", function() Snacks.picker.loclist() end, desc = "Location List" },
-    { "<leader>sm", function() Snacks.picker.marks() end, desc = "Marks" },
-    { "<leader>sM", function() Snacks.picker.man() end, desc = "Man Pages" },
+    picker('<leader>s"', "registers", "Registers"),
+    picker("<leader>s/", "search_history", "Search History"),
+    picker("<leader>sa", "autocmds", "Autocmds"),
+    picker("<leader>sb", "lines", "Buffer Lines"),
+    picker("<leader>sc", "command_history", "Command History"),
+    picker("<leader>sC", "commands", "Commands"),
+    picker("<leader>sd", "diagnostics", "Diagnostics"),
+    picker("<leader>sD", "diagnostics_buffer", "Buffer Diagnostics"),
+    picker("<leader>sh", "help", "Help Pages"),
+    picker("<leader>sH", "highlights", "Highlights"),
+    picker("<leader>si", "icons", "Icons"),
+    picker("<leader>sj", "jumps", "Jumps"),
+    picker("<leader>sk", "keymaps", "Keymaps"),
+    picker("<leader>sl", "loclist", "Location List"),
+    picker("<leader>sm", "marks", "Marks"),
+    picker("<leader>sM", "man", "Man Pages"),
     { "<leader>sp", show_zpack_plugins, desc = "Plugins" },
-    { "<leader>sq", function() Snacks.picker.qflist() end, desc = "Quickfix List" },
-    { "<leader>sR", function() Snacks.picker.resume() end, desc = "Resume" },
-    { "<leader>su", function() Snacks.picker.undo() end, desc = "Undo History" },
-    { "<leader>uC", function() Snacks.picker.colorschemes() end, desc = "Colorschemes" },
-    -- LSP
-    { "gd", function() Snacks.picker.lsp_definitions() end, desc = "Goto Definition" },
-    { "gD", function() Snacks.picker.lsp_declarations() end, desc = "Goto Declaration" },
+    picker("<leader>sq", "qflist", "Quickfix List"),
+    picker("<leader>sR", "resume", "Resume"),
+    picker("<leader>su", "undo", "Undo History"),
+    picker("<leader>uC", "colorschemes", "Colorschemes"),
+
+    picker("gd", "lsp_definitions", "Goto Definition"),
+    picker("gD", "lsp_declarations", "Goto Declaration"),
     { "gr", function() Snacks.picker.lsp_references() end, nowait = true, desc = "References" },
-    { "gI", function() Snacks.picker.lsp_implementations() end, desc = "Goto Implementation" },
-    { "gy", function() Snacks.picker.lsp_type_definitions() end, desc = "Goto T[y]pe Definition" },
-    { "gai", function() Snacks.picker.lsp_incoming_calls() end, desc = "C[a]lls Incoming" },
-    { "gao", function() Snacks.picker.lsp_outgoing_calls() end, desc = "C[a]lls Outgoing" },
-    { "<leader>ss", function() Snacks.picker.lsp_symbols() end, desc = "LSP Symbols" },
-    { "<leader>sS", function() Snacks.picker.lsp_workspace_symbols() end, desc = "LSP Workspace Symbols" },
-    -- Other
+    picker("gI", "lsp_implementations", "Goto Implementation"),
+    picker("gy", "lsp_type_definitions", "Goto T[y]pe Definition"),
+    picker("gai", "lsp_incoming_calls", "C[a]lls Incoming"),
+    picker("gao", "lsp_outgoing_calls", "C[a]lls Outgoing"),
+    picker("<leader>ss", "lsp_symbols", "LSP Symbols"),
+    picker("<leader>sS", "lsp_workspace_symbols", "LSP Workspace Symbols"),
+
     { "<leader>z",  function() Snacks.zen() end, desc = "Toggle Zen Mode" },
     { "<leader>Z",  function() Snacks.zen.zoom() end, desc = "Toggle Zoom" },
     { "<leader>.",  function() Snacks.scratch() end, desc = "Toggle Scratch Buffer" },
@@ -184,34 +177,13 @@ return {
     vim.api.nvim_create_autocmd("User", {
       pattern = "VeryLazy",
       callback = function()
-        -- Setup some globals for debugging (lazy-loaded)
-        _G.dd = function(...)
-          Snacks.debug.inspect(...)
-        end
-        _G.bt = function()
-          Snacks.debug.backtrace()
-        end
+        _G.dd = function(...) Snacks.debug.inspect(...) end
+        _G.bt = function() Snacks.debug.backtrace() end
+        vim._print = function(_, ...) dd(...) end
 
-        -- Override print to use snacks for `:=` command
-        if vim.fn.has("nvim-0.11") == 1 then
-          vim._print = function(_, ...)
-            dd(...)
-          end
-        else
-          vim.print = _G.dd
-        end
-
-        -- Create some toggle mappings
-        Snacks.toggle.option("spell", { name = "Spelling" }):map("<leader>us")
-        Snacks.toggle.option("wrap", { name = "Wrap" }):map("<leader>uw")
-        Snacks.toggle.option("relativenumber", { name = "Relative Number" }):map("<leader>uL")
-        Snacks.toggle.diagnostics():map("<leader>ud")
-        Snacks.toggle.line_number():map("<leader>ul")
+        require("config.preferences").setup_toggles()
         Snacks.toggle.option("conceallevel", { off = 0, on = vim.o.conceallevel > 0 and vim.o.conceallevel or 2 }):map("<leader>uc")
         Snacks.toggle.treesitter():map("<leader>uT")
-        Snacks.toggle.option("background", { off = "light", on = "dark", name = "Dark Background" }):map("<leader>ub")
-        Snacks.toggle.inlay_hints():map("<leader>uh")
-        Snacks.toggle.indent():map("<leader>ug")
         Snacks.toggle.dim():map("<leader>uD")
       end,
     })

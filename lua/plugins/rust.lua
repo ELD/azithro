@@ -2,6 +2,10 @@ return {
   "mrcjkb/rustaceanvim",
   sem_version = "^6",
   ft = { "rust" },
+  keys = {
+    { "<leader>dR", "<cmd>RustLsp runnables<cr>", desc = "Rust Cargo Runnables", ft = "rust" },
+    { "<leader>dD", "<cmd>RustLsp debuggables<cr>", desc = "Rust Cargo Debuggables", ft = "rust" },
+  },
   init = function()
     vim.g.rustaceanvim = {
       -- Rustaceanvim's own debug commands must use the same adapter as nvim-dap.
@@ -13,48 +17,19 @@ return {
       server = {
         default_settings = {
           ["rust-analyzer"] = {
-            cargo = {
-              allFeatures = true,
-            },
-            check = {
-              command = "clippy",
-            },
-            completion = {
-              fullFunctionSignatures = {
-                enable = true,
-              },
-            },
-            diagnostics = {
-              experimental = {
-                enable = true,
-              },
-            },
-            imports = {
-              granularity = {
-                group = "module",
-              },
-              prefix = "self",
-            },
+            cargo = { allFeatures = true },
+            check = { command = "clippy" },
+            completion = { fullFunctionSignatures = { enable = true } },
+            diagnostics = { experimental = { enable = true } },
+            imports = { granularity = { group = "module" }, prefix = "self" },
             inlayHints = {
-              bindingModeHints = {
-                enable = true,
-              },
-              closureReturnTypeHints = {
-                enable = "with_block",
-              },
-              discriminantHints = {
-                enable = "fieldless",
-              },
-              lifetimeElisionHints = {
-                enable = "skip_trivial",
-              },
-              typeHints = {
-                hideClosureInitialization = false,
-              },
+              bindingModeHints = { enable = true },
+              closureReturnTypeHints = { enable = "with_block" },
+              discriminantHints = { enable = "fieldless" },
+              lifetimeElisionHints = { enable = "skip_trivial" },
+              typeHints = { hideClosureInitialization = false },
             },
-            procMacro = {
-              enable = true,
-            },
+            procMacro = { enable = true },
           },
         },
       },

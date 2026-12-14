@@ -38,6 +38,7 @@ let
     };
 
   immutable = evaluateHome { };
+  externalTools = evaluateHome { toolProvider = "nix"; };
   editable = evaluateHome {
     editableConfigPath = "/tmp/azithro-editable";
     experimentalUI = false;
@@ -71,6 +72,7 @@ let
 
   immutableArgs = immutable.config.programs.neovim.extraWrapperArgs;
   editableArgs = editable.config.programs.neovim.extraWrapperArgs;
+  externalArgs = externalTools.config.programs.neovim.extraWrapperArgs;
   tools = import ./tools.nix { inherit pkgs; };
   immutableLock = "${immutable.config.xdg.stateHome}/nvim/nvim-pack-lock.json";
   immutableConfigDirectory = "${immutable.config.programs.azithro.configSource}";
@@ -98,6 +100,21 @@ let
     assert editable.config.programs.neovim.package == baseline.config.programs.neovim.package;
     assert assertionsSatisfied immutable;
     assert assertionsSatisfied editable;
+    assert assertionsSatisfied externalTools;
+    assert immutable.config.programs.azithro.toolProvider == "mason";
+    assert externalTools.config.programs.neovim.package == baseline.config.programs.neovim.package;
+    assert externalTools.config.programs.neovim.extraPackages == tools.packages;
+    assert hasSequence externalArgs [
+      "--set"
+      "AZITHRO_TOOL_PROVIDER"
+      "nix"
+    ];
+    assert builtins.all (name: !(builtins.elem name externalArgs)) [
+      "AZITHRO_JS_DEBUG_COMMAND"
+      "AZITHRO_JS_DEBUG_SERVER"
+      "AZITHRO_CODELLDB_COMMAND"
+      "AZITHRO_LIBLLDB_PATH"
+    ];
     assert hasSequence immutableArgs [
       "--set"
       "NVIM_APPNAME"

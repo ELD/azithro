@@ -1,45 +1,32 @@
-local runtime = require("config.runtime")
+local servers = {
+  "bashls", "cssls", "eslint", "gopls", "graphql", "html", "jsonls",
+  "lua_ls", "marksman", "taplo", "yamlls",
+}
 
-if runtime.tool_provider == "nix" then
+if require("config.runtime").tool_provider == "nix" then
   return {
     "neovim/nvim-lspconfig",
     config = function()
       require("config.lsp")
-      -- Mason's automatic_enable only considers Mason-installed servers.
-      -- Nix executables instead come from the Neovim wrapper's PATH.
-      vim.lsp.enable({
-        "bashls", "cssls", "eslint", "gopls", "graphql", "html", "jsonls",
-        "lua_ls", "marksman", "taplo", "yamlls",
-      })
+      vim.lsp.enable(servers)
     end,
   }
 end
 
+-- Rustaceanvim and typescript-tools start these servers themselves.
+local managed = { "rust_analyzer", "ts_ls" }
+vim.list_extend(servers, managed)
+table.sort(servers)
+
 return {
   "mason-org/mason-lspconfig.nvim",
   opts = {
-    automatic_enable = {
-      exclude = { "rust_analyzer", "ts_ls" },
-    },
-    ensure_installed = {
-      "bashls",
-      "cssls",
-      "eslint",
-      "gopls",
-      "graphql",
-      "html",
-      "jsonls",
-      "lua_ls",
-      "marksman",
-      "rust_analyzer",
-      "taplo",
-      "ts_ls",
-      "yamlls",
-    },
+    automatic_enable = { exclude = managed },
+    ensure_installed = servers,
   },
   dependencies = {
     "neovim/nvim-lspconfig",
-    { "mason-org/mason.nvim", opts = {} },
+    { "mason-org/mason.nvim", opts = { PATH = "prepend" } },
   },
   config = function(_, opts)
     require("config.lsp")

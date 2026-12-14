@@ -2,70 +2,36 @@
 -- reports ZPack statistics without installing or depending on lazy.nvim.
 local M = {}
 
-local uv = vim.uv or vim.loop
-
-local start_ns = vim.g.__zpack_start_hrtime or uv.hrtime()
-
+local start_ns = vim.g.__zpack_start_hrtime or vim.uv.hrtime()
 local cached_startup_ms = 0
-
-local function pack_dirs(glob)
-  local packpath = vim.o.packpath
-  return vim.fn.globpath(packpath, glob, false, true) or {}
-end
 
 local function plugin_counts()
   local ok, zpack_api = pcall(require, "zpack.api")
   if ok and type(zpack_api.get_plugins) == "function" then
     local plugins = zpack_api.get_plugins()
-    local loaded = 0
-
-    for _, plugin in ipairs(plugins) do
-      if plugin.status == "loaded" then
-        loaded = loaded + 1
-      end
-    end
-
-    return #plugins, loaded
+    return #plugins, #vim.tbl_filter(function(plugin) return plugin.status == "loaded" end, plugins)
   end
 
-  if vim.pack and type(vim.pack.get) == "function" then
-    local ok, packs = pcall(vim.pack.get)
-    if ok and type(packs) == "table" then
-      local count = 0
-      local loaded = 0
-      for _, plugin in pairs(packs) do
-        local name = plugin.spec and plugin.spec.name or ""
-        if name ~= "zpack.nvim" then
-          count = count + 1
-          if plugin.active then
-            loaded = loaded + 1
-          end
-        end
-      end
-      return count, loaded
-    end
+  local found, packs = pcall(vim.pack.get)
+  if found and type(packs) == "table" then
+    -- Match ZPack's counts, which exclude the manager itself.
+    local plugins = vim.tbl_filter(function(plugin)
+      return not plugin.spec or plugin.spec.name ~= "zpack.nvim"
+    end, packs)
+    return #plugins, #vim.tbl_filter(function(plugin) return plugin.active end, plugins)
   end
 
-  local start = pack_dirs("pack/*/start/*")
-  local opt = pack_dirs("pack/*/opt/*")
-  local loaded = #start
+  local start = vim.fn.globpath(vim.o.packpath, "pack/*/start/*", false, true)
+  local opt = vim.fn.globpath(vim.o.packpath, "pack/*/opt/*", false, true)
   local rtp = {}
-
   for _, path in ipairs(vim.opt.runtimepath:get()) do
     rtp[path] = true
   end
-
-  for _, path in ipairs(opt) do
-    if rtp[path] then
-      loaded = loaded + 1
-    end
-  end
-
-  return #start + #opt, loaded
+  return #start + #opt, #start + #vim.tbl_filter(function(path) return rtp[path] end, opt)
 end
 
 local function update_startup_ms()
-  cached_startup_ms = (uv.hrtime() - start_ns) / 1e6
+  cached_startup_ms = (vim.uv.hrtime() - start_ns) / 1e6
 end
 
 if vim.v.vim_did_enter == 1 then

@@ -27,6 +27,16 @@ return {
       },
     },
   },
+  config = function(_, opts)
+    if require("config.runtime").tool_provider == "mason" then
+      opts = vim.deepcopy(opts)
+      local server = require("config.tools").tsserver_path()
+      assert(vim.fn.filereadable(server) == 1,
+        "Mason TypeScript server is missing; install typescript-language-server in :Mason and restart Neovim")
+      opts.settings.tsserver_path = server
+    end
+    require("typescript-tools").setup(opts)
+  end,
   keys = {
     { "<leader>co", "<cmd>TSToolsOrganizeImports<cr>", desc = "TS Organize Imports" },
     { "<leader>cM", "<cmd>TSToolsAddMissingImports<cr>", desc = "TS Add Missing Imports" },

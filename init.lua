@@ -2,7 +2,7 @@ if vim.fn.has("nvim-0.13") ~= 1 then
 	error("Azithro requires Neovim 0.13+ with packlockfile support; use a compatible pinned nightly")
 end
 
-vim.g.__zpack_start_hrtime = (vim.uv or vim.loop).hrtime()
+vim.g.__zpack_start_hrtime = vim.uv.hrtime()
 
 local runtime = require("config.runtime")
 runtime.setup()

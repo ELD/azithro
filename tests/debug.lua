@@ -217,12 +217,34 @@ eq(setup_dap_table.configurations.javascript[1].type, "pwa-node")
 eq(setup_dap_table.configurations.typescriptreact[2].request, "attach")
 eq(setup_dap_table.configurations.rust[1].type, "codelldb")
 
+-- Explicit selection uses the native provider; Cargo mappings are Rust-only.
+local function key(specification, lhs)
+  for _, mapping in ipairs(specification.keys) do
+    if mapping[1] == lhs then return mapping end
+  end
+  error("missing mapping: " .. lhs)
+end
+eq(key(spec, "<leader>dp")[2], "<cmd>DapNew<cr>")
+
+-- Loading DAP must not discard Rustaceanvim's already-generated targets.
+local cargo_target = { name = "Cargo: api", type = "codelldb" }
+setup_dap_table.configurations.rust = { cargo_target }
+spec.config()
+eq(setup_dap_table.configurations.rust[1], cargo_target)
+eq(setup_dap_table.configurations.rust[2].name, "Launch executable")
+spec.config()
+eq(#setup_dap_table.configurations.rust, 2, "manual fallback should not duplicate")
+
 -- Rustaceanvim's own commands share the explicit Nix adapter, even off PATH.
 clear_state()
 env_values.AZITHRO_CODELLDB_COMMAND = "/nix/store/extension/adapter/codelldb"
 executable_paths[env_values.AZITHRO_CODELLDB_COMMAND] = true
 local old_rust_config = vim.g.rustaceanvim
 local rust_spec = dofile("lua/plugins/rust.lua")
+eq(key(rust_spec, "<leader>dR")[2], "<cmd>RustLsp runnables<cr>")
+eq(key(rust_spec, "<leader>dR").ft, "rust")
+eq(key(rust_spec, "<leader>dD")[2], "<cmd>RustLsp debuggables<cr>")
+eq(key(rust_spec, "<leader>dD").ft, "rust")
 rust_spec.init()
 local rust_adapter = vim.g.rustaceanvim.dap.adapter()
 eq(rust_adapter.executable.command, env_values.AZITHRO_CODELLDB_COMMAND)

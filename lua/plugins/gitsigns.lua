@@ -10,42 +10,34 @@ return {
       changedelete = { text = "▎" },
       untracked = { text = "▎" },
     },
-    current_line_blame = false,
-    current_line_blame_opts = {
-      delay = 500,
-      virt_text = true,
-      virt_text_pos = "eol",
-    },
+    current_line_blame_opts = { delay = 500 },
     on_attach = function(bufnr)
       local gitsigns = require("gitsigns")
       local map = function(mode, lhs, rhs, desc)
         vim.keymap.set(mode, lhs, rhs, { buffer = bufnr, desc = desc })
       end
 
-      map("n", "]h", function()
-        if vim.wo.diff then
-          vim.cmd.normal({ "]c", bang = true })
-        else
-          gitsigns.nav_hunk("next")
+      local function navigate(direction, diff_key)
+        return function()
+          if vim.wo.diff then
+            vim.cmd.normal({ diff_key, bang = true })
+          else
+            gitsigns.nav_hunk(direction)
+          end
         end
-      end, "Next Git Hunk")
+      end
 
-      map("n", "[h", function()
-        if vim.wo.diff then
-          vim.cmd.normal({ "[c", bang = true })
-        else
-          gitsigns.nav_hunk("prev")
-        end
-      end, "Previous Git Hunk")
+      local function hunk(lhs, action, desc)
+        map("n", lhs, action, desc)
+        map("v", lhs, function()
+          action({ vim.fn.line("."), vim.fn.line("v") })
+        end, desc)
+      end
 
-      map("n", "<leader>ghs", gitsigns.stage_hunk, "Git Stage Hunk")
-      map("n", "<leader>ghr", gitsigns.reset_hunk, "Git Reset Hunk")
-      map("v", "<leader>ghs", function()
-        gitsigns.stage_hunk({ vim.fn.line("."), vim.fn.line("v") })
-      end, "Git Stage Hunk")
-      map("v", "<leader>ghr", function()
-        gitsigns.reset_hunk({ vim.fn.line("."), vim.fn.line("v") })
-      end, "Git Reset Hunk")
+      map("n", "]h", navigate("next", "]c"), "Next Git Hunk")
+      map("n", "[h", navigate("prev", "[c"), "Previous Git Hunk")
+      hunk("<leader>ghs", gitsigns.stage_hunk, "Git Stage Hunk")
+      hunk("<leader>ghr", gitsigns.reset_hunk, "Git Reset Hunk")
       map("n", "<leader>ghS", gitsigns.stage_buffer, "Git Stage Buffer")
       map("n", "<leader>ghR", gitsigns.reset_buffer, "Git Reset Buffer")
       map("n", "<leader>ghp", gitsigns.preview_hunk, "Git Preview Hunk")

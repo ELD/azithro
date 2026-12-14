@@ -21,6 +21,7 @@ return {
     { "<leader>db", function() require("dap").toggle_breakpoint() end, desc = "DAP Toggle Breakpoint" },
     { "<leader>dB", function() require("dap").set_breakpoint(vim.fn.input("Breakpoint condition: ")) end, desc = "DAP Conditional Breakpoint" },
     { "<leader>dc", function() require("dap").continue() end, desc = "DAP Continue" },
+    { "<leader>dp", "<cmd>DapNew<cr>", desc = "DAP Select Launch Configuration" },
     { "<leader>di", function() require("dap").step_into() end, desc = "DAP Step Into" },
     { "<leader>do", function() require("dap").step_over() end, desc = "DAP Step Over" },
     { "<leader>dO", function() require("dap").step_out() end, desc = "DAP Step Out" },
@@ -32,6 +33,11 @@ return {
   config = function()
     local dap = require("dap")
     local dapui = require("dapui")
+
+    -- ZPack's require-first path uses :packadd! and skips DAP's command script.
+    if not vim.api.nvim_get_commands({}).DapNew then
+      vim.cmd.runtime("plugin/dap.lua")
+    end
 
     if tool_provider == "mason" then
       require("mason-nvim-dap").setup({
@@ -72,8 +78,13 @@ return {
       }
     end
 
-    dap.configurations.rust = {
-      {
+    -- Rustaceanvim may already have populated Cargo-aware configurations.
+    -- Keep those and append the manual fallback instead of replacing them.
+    dap.configurations.rust = dap.configurations.rust or {}
+    if not vim.tbl_contains(dap.configurations.rust, function(config)
+      return config.name == "Launch executable"
+    end, { predicate = true }) then
+      table.insert(dap.configurations.rust, {
         name = "Launch executable",
         type = "codelldb",
         request = "launch",
@@ -82,7 +93,7 @@ return {
         end,
         cwd = "${workspaceFolder}",
         stopOnEntry = false,
-      },
-    }
+      })
+    end
   end,
 }

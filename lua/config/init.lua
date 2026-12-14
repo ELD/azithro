@@ -5,3 +5,7 @@ vim.cmd("filetype plugin indent on")
 require("config.autocmds")
 require("config.editor")
 require("config.keymaps")
+
+vim.api.nvim_create_user_command("AzithroHealth", function()
+  require("config.health").show()
+end, { desc = "Inspect Azithro deployment and tool paths" })

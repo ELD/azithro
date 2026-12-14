@@ -1,20 +1,45 @@
 # Tests
 
-Run the offline suite from the repository root with `bash tests/run.sh`; add
-`--smoke` for full-plugin/native validation. `NVIM` selects the suite runner;
-`NVIM_TEST` optionally selects a different binary for the full-plugin child.
+Run the offline suite from the repository root with `bash tests/run.sh`. Add
+`--smoke-mason` for the default provider or `--smoke` for the optional Nix
+provider. `NVIM` selects the suite runner. `NVIM_TEST` optionally selects a
+different binary for the full-plugin child.
 Both must provide Neovim 0.13+ and `packlockfile` support. Use the unwrapped
 executable (or the development `.envrc`) so the Home Manager wrapper does not
 inject its own initialization.
 
-## Full-plugin smoke test
+The offline runner keeps `PATH` and starts each command with a clean environment,
+a temporary `HOME` and private XDG search paths. This prevents installed modules
+from taking precedence over the checkout even with `-u NONE`. The runner removes
+its temporary tree on success or failure. The optional smoke runs afterward with
+the caller's plugin search roots. Direct `nvim -l` commands bypass this isolation.
 
-Run from the repository root with Neovim 0.13+ (the installed executable is the
-default):
+## Full-plugin smoke tests
+
+Both modes require Git, a POSIX shell, `curl`, network access for Blink release
+assets and any missing plugin sources, and a compatible native Blink Pairs
+binary for the host. To run just the smoke from the repository root:
 
 ```sh
+nvim --headless -u NONE -i NONE -l tests/smoke.lua mason
 nvim --headless -u NONE -i NONE -l tests/smoke.lua
 ```
+
+- `--smoke-mason` leaves `AZITHRO_TOOL_PROVIDER` unset in the child. It checks
+  that Azithro selects Mason, prepends the disposable `mason/bin`, registers
+  Mason commands, loads the LSP, tool installer and DAP integrations, and
+  keeps `ts_ls` and `rust_analyzer` out of automatic enablement. It checks
+  real Conform and nvim-lint command paths with no installed Mason packages.
+  The driver disables registry refresh in memory. Headless mason-lspconfig
+  skips server installs and Azithro leaves startup tool installs off.
+- `--smoke` sets `AZITHRO_TOOL_PROVIDER=nix`, checks the external CodeLLDB
+  adapter and fails if any Mason module loads.
+
+Neither mode runs the Home Manager wrapper. `nix/check.nix` evaluates provider
+and package selection in both deployment modes. Actual host builds, Mason tool
+installation, LSP and debug sessions, Tree-sitter compilation and interactive
+checks remain separate [C3–C5 checks](../NIX-READINESS.md#5-external-cutover-gates--remaining-work).
+On NixOS, downloaded executables may need a compatible loader.
 
 To additionally test the pinned Nix executable:
 
@@ -32,19 +57,17 @@ to 15 minutes and must be at least 10 seconds. Neovim 0.13+ is required because
 the smoke redirects the native `vim.pack` lock with the `packlockfile` option.
 
 The smoke starts a fresh Neovim with the copied Azithro config and real ZPack,
-`vim.pack`, and plugin code. It uses `AZITHRO_TOOL_PROVIDER=nix`, disables the
-experimental UI for headless mode, fires `UIEnter` and `VeryLazy` manually,
+`vim.pack`, and plugin code. It disables the experimental UI for headless mode,
+fires `UIEnter` and `VeryLazy` manually,
 requires Neotest before DAP, checks the configured adapters, TypeScript
 preferences, Conform, Markview extras/Blink registration/buffer-local mappings,
 and verifies every bundled lock revision in the fresh
-native installation. This deliberately exercises the optional externally
-provisioned Nix provider, not Home Manager's Mason default, and avoids automatic
-LSP/tool downloads. Mason modules must remain unloaded in this smoke. The offline
-runtime/debug tests cover Mason specs and adapter setup; `nix/check.nix` verifies
-both Home Manager deployment modes select Mason, clear external adapter overrides,
-and provide prerequisites without competing tool packages. Neither test proves
-real Mason tool installation or debugger launches on a target host. Both `vim.notify`
-ERRORs and `nvim_echo` calls with `err=true` are captured and fail the test.
+native installation. It also exercises nvim-dap's real launch.json provider with
+the Go/Rust/TypeScript examples, checks file edits and workspace switching, and
+asserts shared defaults remain unchanged. These are discovery checks, not real
+adapter/debuggee sessions. The offline suite separately validates launch example
+structure, new mappings, and preservation of Cargo-generated configurations.
+Both `vim.notify` errors and `nvim_echo` calls with `err=true` fail the test.
 Blink Pairs must report `library_available() == true`; the smoke then runs its
 real Rust parser on a delimiter fixture and asserts the native matching-pair
 result. This verifies both the downloaded binary and actual native execution,
@@ -66,10 +89,14 @@ roots in the path-list variable `NVIM_TEST_PLUGIN_ROOTS`). A matching checkout
 is inspected read-only with lazy Git fetching disabled. When its exact locked
 tree is complete, the test copies that revision and any tags directly pointing
 at it into a temporary shallow Git mirror, then adds a temporary
-`GIT_CONFIG_GLOBAL` `url.*.insteadOf` rewrite. The matching tag refs are needed
-for `vim.pack` semver-range resolution; the locked upstream source URL remains
-unchanged in the native lock. An absent or incomplete mirror falls back to the
-locked upstream source. In either case, installation is a fresh native
+`GIT_CONFIG_GLOBAL` `url.*.insteadOf` rewrite. Mirrors use the requested branch
+name when the checkout has that remote branch. `vim.pack` resolves branches
+and semver tags before checking out the locked revision. The smoke rejects
+empty working trees even if HEAD matches the lock. The native lock keeps the
+upstream source URL. With complete mirrors for every plugin the child
+disables lazy Git fetching to avoid repeated requests for shallow history.
+An absent or incomplete mirror falls back to the locked upstream source with
+lazy fetching enabled for partial clones. In either case, installation is a fresh native
 `vim.pack` install into temporary XDG data; the user's plugin directories are
 never used as install destinations.
 
@@ -100,6 +127,96 @@ binary. It does not patch `package.path`, manually populate plugin trees, or
 bypass ZPack.
 
 ## Other focused checks
+
+`tests/keymaps.lua` runs in the offline suite. It feeds normal and visual keys
+to Neovim and uses an in-memory clipboard provider for paste, delete and
+path-copy checks. It also checks counts, selection retention, substitution,
+centering, splits, tab pages and buffer navigation.
+It expands a selection with the bundled Lua parser, checks that an unknown
+filetype leaves the selection alone and visits both branches of an undo tree.
+
+Both full-plugin smokes exercise the first surround edit (visual in Mason,
+normal in Nix), replacement, deletion, native `s` and Blink's insert binding.
+They add four Harpoon files, switch to a subdirectory, jump and cycle, reorder
+the menu, switch projects and inspect WhichKey. To check persistence separately,
+quit and reopen the same disposable app in the second project. Verify its first
+slot, then `:cd` to a subdirectory of the first project and verify all four
+slots in the edited order.
+
+`tests/inlay-hints.lua` uses the locked Snacks toggles, Go and two real gopls
+clients with `assignVariableTypes` enabled only in the fixture. It checks
+window-local wrap, buffer overrides, returned hints and a full server restart.
+Use an unwrapped binary and disposable HOME/XDG directories with `go` and
+`gopls` on PATH:
+
+```sh
+NVIM_TEST_SNACKS_ROOT=/absolute/path/to/site/pack/core/opt/snacks.nvim \
+  nvim --headless -u NONE -i NONE -n -l tests/inlay-hints.lua
+```
+
+With the same Snacks path, `tests/preferences.lua` starts disposable children
+to test window, buffer and session controls, buffer deletion, saved background
+and native session restore with and without `localoptions`:
+
+```sh
+NVIM_TEST_SNACKS_ROOT=/absolute/path/to/site/pack/core/opt/snacks.nvim \
+  nvim --headless -u NONE -i NONE -n -l tests/preferences.lua
+```
+
+`tests/rust-discovery.lua` reproduces the pinned Rust adapter's cold-cache
+directory-filter failure: synchronous Cargo metadata lookup cannot call
+`vim.wait` from Neotest's fast-event scan. Azithro schedules that filter onto
+the main loop without changing upstream files or target-directory semantics.
+The optional regression uses real Cargo, Neotest, the Rust adapter, and a
+preinstalled compiled Rust parser:
+
+```sh
+NVIM_TEST_PLUGIN_ROOT=/absolute/path/to/site/pack/core/opt \
+NVIM_TEST_RUST_PARSER=/absolute/path/to/parser/rust.so \
+  nvim --headless -u NONE -i NONE -l tests/rust-discovery.lua
+```
+
+Use `rust.dylib` on platforms/installations that produce that extension. The
+plugin root must contain `neotest`, `neotest-rust`, `nvim-nio`, and `plenary.nvim`.
+Run with an unwrapped Neovim and isolated XDG paths. Plugin checkouts and parser
+are read-only inputs; the Cargo project, build output and test state are
+disposable. It checks an actual fast-event scan, custom Cargo target exclusion,
+inline Rust test discovery/execution, and the suite/rerun mappings. No parser
+or plugin downloads, debugger sessions, or changes to the user's Rust project
+are involved. The output-panel UI consumer is disabled for this headless test.
+
+`tests/neotest.lua` runs offline and validates suite selection, monorepo/root
+scope, cancellation, empty discovery, and rerun-last mappings. An optional
+focused integration check uses real Neotest/Nio consumers with client fixtures:
+
+```sh
+NVIM_TEST_PLUGIN_ROOT=/absolute/path/to/site/pack/core/opt \
+  nvim --headless -u NONE -i NONE -l tests/neotest-integration.lua
+```
+
+The root must contain `neotest`, `nvim-nio`, and `plenary.nvim` checkouts. Use an
+unwrapped binary and isolated HOME/XDG paths. This checks native suite routing
+and rerun argument/strategy retention for Go/Rust/Vitest fixture IDs; it does
+not prove real test discovery, adapter execution, or debugger launches. It does
+not install plugins or write to their checkouts.
+
+`tests/formatting.lua` runs in the offline suite and checks format-on-save defaults,
+buffer/session precedence, mappings, and explicit formatting while disabled.
+An optional real-Conform test exercises actual save events and file contents
+using a disposable formatter, with no downloads or LSP:
+
+```sh
+NVIM_TEST_CONFORM_ROOT=/absolute/path/to/conform.nvim \
+  nvim --headless -u NONE -i NONE -l tests/formatting-integration.lua
+```
+
+Run from this repository with an unwrapped Neovim and isolated XDG config paths,
+as for the offline suite. The checkout is read-only input; all fixture output is
+temporary. This test is separate from the full-plugin smoke's installation path.
+
+`tests/environment.lua` is an offline fixture test for Mason-owned command paths,
+project-runtime separation, Rust discovery policy, TypeScript server selection, and the Nix path
+without Mason loading. It does not build a dev shell or launch real servers.
 
 The other standalone Lua tests can be run from the repository root with:
 

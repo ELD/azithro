@@ -225,7 +225,10 @@ local function run()
   assert(preferences.allowRenameOfImportPath == true)
 
   -- Exercise the actual lint plugin config with a mocked nvim-lint module.
-  local lint_module = { linters_by_ft = {} }
+  local lint_module = {
+    linters_by_ft = {},
+    linters = { hadolint = {}, ["markdownlint-cli2"] = {}, shellcheck = {} },
+  }
   package.loaded.lint = lint_module
   local autocmd
   vim.api.nvim_create_augroup = function(name, opts)

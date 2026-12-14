@@ -2,7 +2,7 @@
 
 Your `~/.nixos-config` chooses the Neovim package and imports Azithro's Home
 Manager module. That module connects Neovim to the Lua config. Once Neovim
-starts, ZPack manages plugins and Mason manages editor tools.
+starts, ZPack manages plugins and Mason manages editor tools by default.
 
 ## The loading path
 
@@ -83,6 +83,64 @@ Full NixOS/nix-darwin host outputs use the store-backed defaults unless you
 set `programs.azithro.editableConfigPath` for their Home Manager user too.
 Ghostty's `local.editableConfigRoot` is separate and does not move Azithro.
 
+## Confirm which path is active
+
+An editable checkout link can exist without being the config used by Home
+Manager. Resolve the active `~/.config/nvim` link chain: a final target in the
+Nix store is store-backed; a final target at the checkout is editable. The
+`~/.nixos-config/checkouts/azithro` link alone does not select the editable
+output. The repository `.envrc` is a separate development launch: when direnv
+loads it, `nvim` is unwrapped, `NVIM_APPNAME=azithro`, and the checkout is
+linked at `~/.config/azithro` only if that path is absent. It selects Mason
+and unsets `AZITHRO_PACK_LOCK`, so the checkout's tracked lock is used. It does
+not change Home Manager's `~/.config/nvim` link.
+
+Inspect executable and links from the shell without starting Neovim:
+
+```sh
+command -v nvim
+realpath "${XDG_CONFIG_HOME:-$HOME/.config}/nvim"
+realpath "${XDG_CONFIG_HOME:-$HOME/.config}/azithro"
+realpath ~/.nixos-config/checkouts/azithro
+git -C ~/.nixos-config/checkouts/azithro status --short --branch
+git -C ~/.nixos-config/checkouts/azithro rev-parse HEAD
+```
+
+Compare `HEAD` with the Azithro input's `locked.rev` in
+`~/.nixos-config/flake.lock`. Matching revisions exclude uncommitted edits.
+The pin describes the next build. Check the active link separately to see
+what was deployed. Run the managed executable outside the repository's direnv
+environment and the development executable inside it.
+
+In a session launched through each path being checked, compare config/data
+paths, provider, and the W1–W4 mappings:
+
+```vim
+:lua print(vim.v.progpath, vim.env.NVIM_APPNAME, vim.fn.stdpath("config"), vim.fn.stdpath("data"))
+:lua print(vim.fn.resolve(vim.fn.stdpath("config")), vim.o.packlockfile)
+:lua print(require("config.runtime").tool_provider)
+:verbose nmap <leader>dp
+:verbose nmap <leader>uf
+:verbose nmap <leader>uF
+:verbose nmap <leader>ta
+:verbose nmap <leader>tl
+:verbose nmap <leader>dR
+:verbose nmap <leader>dD
+```
+
+Check the format and test mappings after opening a source buffer; check
+`<leader>dR` and `<leader>dD` in a Rust buffer because those mappings are
+filetype-scoped.
+
+These editor commands report runtime state; source declarations and wrapper
+contents do not prove that a mapping was installed in a running session. Before
+starting a fresh probe, confirm its data, state, and pack-lock paths and use
+disposable state if startup could install plugins or write a lock. Changing XDG
+paths alone leaves the store-backed wrapper's absolute lock in live state.
+Redirect that setting in a disposable wrapper copy **before** its early init.
+For development, copy the checkout lock with the config. Do not run
+`:ZPack update` as part of this check.
+
 ## Who manages what?
 
 | Part | Manager | How you change it |
@@ -108,6 +166,11 @@ The wrapper fixes the app name to `nvim`, even if your shell has a different
 | `~/.local/share/nvim` | Mutable plugin checkouts, Mason installations, and other editor data |
 | `~/.local/state/nvim/nvim-pack-lock.json` | Writable plugin lock in store-backed mode |
 | `<editable checkout>/nvim-pack-lock.json` | Tracked plugin lock used directly in editable mode |
+
+For global-first operation, optional application-project dev shells, and provider precedence, see
+[project environments](../docs/PROJECT-ENVIRONMENTS.md). Other users may choose
+`programs.azithro.toolProvider = "nix"` and supply editor tools externally;
+the diagrams and ownership table above describe the Mason default.
 
 ## Everyday changes
 
@@ -150,12 +213,20 @@ It does **not** restore plugin checkouts, Mason tools, or an editable checkout.
 Store-backed startup seeds a missing writable plugin lock from the bundled
 manifest, but never overwrites an existing one, including after a rebuild.
 
-To adopt the bundled plugin lock after an update or rollback:
+To adopt the bundled plugin lock after an update or rollback, start the
+store-backed wrapper for the intended generation and check the paths above:
 
 1. Stop other Neovim processes sharing the lock; export changes you want to keep.
 2. Run `:AzithroLockRefresh` (`!` is required if the lock differs).
 3. Restart Neovim immediately, then run `:ZPack restore` and confirm the changes.
 4. Restart again.
+
+In editable and development sessions, the tracked lock is already the active
+manifest. Preserve local edits, select the desired checkout revision and lock,
+then restart, run `:ZPack restore`, review and accept the changes, and restart
+again. `:AzithroLockRefresh` cannot recover an earlier Git revision. Development
+and Home Manager have separate plugin directories, even when both read the
+same checkout. Restore each app you use.
 
 Mason tools need separate management through Mason. On NixOS, some Mason
 binaries may also need `nix-ld` or another compatible loader; Azithro's module

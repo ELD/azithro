@@ -1,11 +1,5 @@
-vim.lsp.config("bashls", {})
-
-vim.lsp.config("cssls", {})
-
 vim.lsp.config("eslint", {
-  settings = {
-    format = false,
-  },
+  settings = { format = false },
 })
 
 vim.lsp.config("gopls", {
@@ -26,27 +20,15 @@ vim.lsp.config("gopls", {
   },
 })
 
-vim.lsp.config("graphql", {})
-
-vim.lsp.config("html", {})
-
 vim.lsp.config("jsonls", {
-  settings = {
-    json = {
-      validate = { enable = true },
-    },
-  },
+  settings = { json = { validate = { enable = true } } },
 })
 
 vim.lsp.config("lua_ls", {
   settings = {
     Lua = {
-      runtime = {
-        version = "LuaJIT",
-      },
-      diagnostics = {
-        globals = { "vim" },
-      },
+      runtime = { version = "LuaJIT" },
+      diagnostics = { globals = { "vim" } },
       workspace = {
         library = {
           vim.fs.joinpath(vim.env.VIMRUNTIME, "lua"),
@@ -58,15 +40,6 @@ vim.lsp.config("lua_ls", {
   },
 })
 
-vim.lsp.config("marksman", {})
-
-vim.lsp.config("taplo", {})
-
 vim.lsp.config("yamlls", {
-  settings = {
-    yaml = {
-      keyOrdering = false,
-      validate = true,
-    },
-  },
+  settings = { yaml = { keyOrdering = false, validate = true } },
 })

@@ -186,25 +186,25 @@ local function run()
 	uv.fs_link = real_fs_link
 	assert(read_file(concurrent_target) == concurrent_data, "non-bang export clobbered a concurrent writer")
 
-	-- Snapshot checking catches an intervening write to an existing bang target before rename.
+	-- A failed write must preserve the destination and clean up the temporary file.
+	local real_fs_write = uv.fs_write
+	uv.fs_write = function() return nil, "disk full" end
+	local ok, err = pcall(pack.export, checkout, true)
+	uv.fs_write = real_fs_write
+	assert(not ok and tostring(err):find("disk full", 1, true))
+	assert(read_file(checkout) == other)
+	assert(vim.deep_equal(vim.fn.readdir(path("checkout")), { "nvim-pack-lock.json" }))
+
+	-- Change the destination while the replacement is being written.
 	local force_race_data = lock("force-race")
-	local real_fs_lstat = uv.fs_lstat
-	local checkout_lstats, force_race_injected = 0, false
-	uv.fs_lstat = function(filename)
-		if filename == checkout then
-			checkout_lstats = checkout_lstats + 1
-			if checkout_lstats == 5 then
-				force_race_injected = true
-				write_file(checkout, force_race_data)
-			end
-		end
-		return real_fs_lstat(filename)
+	uv.fs_write = function(...)
+		uv.fs_write = real_fs_write
+		write_file(checkout, force_race_data)
+		return real_fs_write(...)
 	end
 	expect_error(function()
 		pack.export(checkout, true)
 	end, "changed during operation")
-	uv.fs_lstat = real_fs_lstat
-	assert(force_race_injected, "force race was not injected before the final snapshot check")
 	assert(read_file(checkout) == force_race_data, "snapshot check clobbered an intervening writer")
 	assert(pack.export(checkout, true))
 	assert(read_file(checkout) == active_data)

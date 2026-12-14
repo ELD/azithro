@@ -1,16 +1,10 @@
 local opts = {
-  autoindent = true,
-  autoread = true,
-  backspace = { "start", "eol", "indent" },
-  backup = false,
   clipboard = "unnamedplus",
   cmdheight = 0,
-  -- colorcolumn = { 80, 120 },
   completeopt = { "menu", "menuone", "noselect" },
   conceallevel = 1,
   confirm = true,
   cursorline = true,
-  errorbells = false,
   expandtab = true,
   fileencoding = "utf-8",
   fillchars = {
@@ -25,11 +19,8 @@ local opts = {
   foldlevel = 99,
   foldlevelstart = 99,
   foldmethod = "expr",
-  hidden = true,
-  hlsearch = true,
   ignorecase = true,
   inccommand = "split",
-  incsearch = true,
   list = true,
   listchars = {
     tab = "»·",
@@ -57,6 +48,7 @@ local opts = {
   undofile = true,
   updatetime = 250,
   virtualedit = "block",
+  winborder = "rounded",
   wrap = false,
 }
 
@@ -65,7 +57,4 @@ for key, value in pairs(opts) do
 end
 
 vim.opt.shortmess:append("c")
-
-if vim.fn.exists("+winborder") == 1 then
-  vim.o.winborder = "rounded"
-end
+require("config.preferences").restore_background()

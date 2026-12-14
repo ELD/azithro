@@ -1,4 +1,6 @@
 local uv = vim.uv or vim.loop
+assert(#arg == 0 or (#arg == 1 and arg[1] == "mason"), "usage: nvim -l tests/smoke.lua [mason]")
+local mason_default = arg[1] == "mason"
 
 local source = debug.getinfo(1, "S").source:gsub("^@", "")
 if source:sub(1, 1) ~= "/" then
@@ -223,9 +225,17 @@ local function make_git_config(lock, git_config, home)
 						clear_env = true,
 					}):wait()
 					if initialized.code == 0 then
+						-- vim.pack resolves named branches before checking out the lock.
+						local branch = (entry.version or ""):match("^'([^']+)'$")
+						local head_ref = "refs/heads/azithro-pinned"
+						if branch and vim.system({
+							"git", "-C", dir, "show-ref", "--verify", "--quiet", "refs/remotes/origin/" .. branch,
+						}, { env = empty_env, clear_env = true }):wait().code == 0 then
+							head_ref = "refs/heads/" .. branch
+						end
 						local fetched = vim.system({
 							"git", "-C", mirror, "fetch", "--depth=1", "--no-tags", vim.uri_from_fname(dir),
-							entry.rev .. ":refs/heads/azithro-pinned",
+							entry.rev .. ":" .. head_ref,
 						}, {
 							text = true,
 							env = empty_env,
@@ -254,7 +264,7 @@ local function make_git_config(lock, git_config, home)
 									break
 								end
 							end
-							local head = vim.system({ "git", "-C", mirror, "symbolic-ref", "HEAD", "refs/heads/azithro-pinned" }, {
+							local head = vim.system({ "git", "-C", mirror, "symbolic-ref", "HEAD", head_ref }, {
 								text = true,
 								env = empty_env,
 								clear_env = true,
@@ -307,7 +317,13 @@ local function nvim_binary()
 end
 
 local function child_script(config_dir, state_lock, git_config, work_dir, home, report_path, mirror_count, wait_timeout_ms)
+	local launch_examples = {}
+	for _, language in ipairs({ "go", "rust", "typescript" }) do
+		launch_examples[language] = read_file(vim.fs.joinpath(root, "docs", "launch", language .. ".json"))
+	end
 	return table.concat({
+		"local mason_default = " .. tostring(mason_default),
+		"local launch_examples = vim.json.decode(" .. string.format("%q", vim.json.encode(launch_examples)) .. ")",
 		"local config_dir = " .. string.format("%q", config_dir),
 		"local state_lock = " .. string.format("%q", state_lock),
 		"local git_config = " .. string.format("%q", git_config),
@@ -443,8 +459,85 @@ local function matching_loaded_modules()
   return found
 end
 
+local function check_navigation()
+  local function keys(input)
+    vim.api.nvim_feedkeys(vim.keycode(input), "mx", false)
+    assert(vim.v.errmsg == "", vim.v.errmsg)
+  end
+  assert(not package.loaded.harpoon and not package.loaded["mini.surround"], "navigation plugins loaded early")
+  assert(vim.wait(2000, function() return require("which-key.config").loaded end), "WhichKey setup timed out")
+  vim.cmd.enew()
+  vim.api.nvim_set_current_line("word")
+  keys(mason_default and "viwsa)" or "saiw)")
+  assert(vim.api.nvim_get_current_line() == "(word)", "first surround mapping failed")
+  keys("sr)]")
+  assert(vim.api.nvim_get_current_line() == "[word]")
+  keys("sd]")
+  assert(vim.api.nvim_get_current_line() == "word")
+  keys('0"asW<Esc>')
+  assert(vim.api.nvim_get_current_line() == "Word", "native substitute lost after surround")
+  assert(vim.fn.maparg("<C-Space>", "i", false, true).buffer == 1, "Blink insert mapping missing")
+  vim.cmd.enew({ bang = true })
+
+  local first, second = work_dir .. "/one", work_dir .. "/two"
+  vim.fn.mkdir(first .. "/.git", "p")
+  vim.fn.mkdir(first .. "/sub", "p")
+  vim.fn.mkdir(second, "p")
+  local function add(name)
+    vim.fn.writefile({ name }, name)
+    vim.cmd.edit(vim.fn.fnameescape(name))
+    keys(" ha")
+  end
+  local function jump(input, expected)
+    keys(input)
+    assert(vim.api.nvim_get_current_line() == expected, "wrong Harpoon destination: " .. input)
+  end
+  vim.cmd.cd(vim.fn.fnameescape(first))
+  for i = 1, 4 do add("file " .. i) end
+  vim.cmd.cd(vim.fn.fnameescape(first .. "/sub"))
+  for i = 1, 4 do jump(" " .. i, "file " .. i) end
+  jump(" hn", "file 1")
+  jump(" hp", "file 4")
+  keys(" hl")
+  assert(vim.fn.getline(1, "$")[4] == "file 4", "missing project-relative Harpoon menu")
+  jump('gg"add"apgg<CR>', "file 2")
+  vim.cmd.cd(vim.fn.fnameescape(second))
+  add("other")
+  jump(" 1", "other")
+  assert(require("harpoon"):list():length() == 1, "Harpoon lists leaked between projects")
+  vim.cmd.cd(vim.fn.fnameescape(first))
+  jump(" 1", "file 2")
+  vim.cmd.cd(vim.fn.fnameescape(work_dir))
+  local tree = require("which-key.buf").get({ mode = "n", update = true }).tree
+  assert(tree:find(" h"):is_group(), "missing Harpoon group")
+  for _, key in ipairs({ "ha", "hl", "hp", "hn", "1", "2", "3", "4", "ut", "su", "sr", "uT" }) do
+    assert(tree:find(" " .. key), "missing WhichKey entry: " .. key)
+  end
+end
+
+local function check_mason(conform, dap)
+  local root = vim.fs.joinpath(expected_data, "mason")
+  local bin = vim.fs.joinpath(root, "bin")
+  assert(package.loaded.mason and package.loaded.mason.has_setup, "Mason setup did not run")
+  assert(package.loaded["mason-lspconfig"] and package.loaded["mason-tool-installer"]
+    and package.loaded["mason-nvim-dap"], "missing Mason integration")
+  assert(vim.fn.exists(":Mason") == 2 and vim.fn.exists(":MasonToolsInstall") == 2,
+    "Mason commands were not registered")
+  assert(vim.env.MASON == root and vim.env.PATH:match("^[^:]+") == bin, "Mason did not prepend its isolated bin")
+  assert(require("mason.settings").current.registry_cache.refresh == false, "registry refresh was not disabled")
+  assert(vim.tbl_isempty(require("mason-registry").get_installed_package_names()), "expected an empty Mason install")
+  local lsp = require("mason-lspconfig.settings").current
+  for _, name in ipairs({ "ts_ls", "rust_analyzer" }) do
+    assert(vim.tbl_contains(lsp.ensure_installed, name) and vim.tbl_contains(lsp.automatic_enable.exclude, name),
+      "expected dedicated LSP ownership for " .. name)
+  end
+  assert(conform.formatters.stylua.command() == vim.fs.joinpath(bin, "stylua"), "Conform bypassed Mason")
+  assert(require("lint").linters.shellcheck.cmd() == vim.fs.joinpath(bin, "shellcheck"), "lint bypassed Mason")
+  assert(dap.adapters.codelldb == nil, "unexpected CodeLLDB registration without an installed Mason package")
+end
+
 local function run_assertions()
-  assert(vim.env.AZITHRO_TOOL_PROVIDER == "nix", "smoke must use the Nix tool provider")
+  assert(require("config.runtime").tool_provider == (mason_default and "mason" or "nix"), "wrong tool provider")
   assert(vim.env.AZITHRO_EXPERIMENTAL_UI == "0", "headless smoke must disable UI2")
   assert(vim.env.AZITHRO_PACK_LOCK == state_lock, "smoke lock override does not point to temporary state")
   assert(vim.env.GIT_CONFIG_GLOBAL == git_config, "Git global config is not isolated")
@@ -495,6 +588,8 @@ local function run_assertions()
     assert(pack.rev == entry.rev, ("%s installed at %s, expected locked commit %s"):format(name, tostring(pack.rev), entry.rev))
     assert(under(pack.path, expected_data), "plugin escaped isolated data directory: " .. pack.path)
     assert(pack.path:sub(1, #data_root) == data_root, "plugin path is not under isolated XDG data: " .. pack.path)
+    -- A --no-checkout clone can have the right HEAD but no plugin files.
+    assert(#vim.fn.readdir(pack.path, 'v:val !=# ".git"') > 0, "empty checkout for " .. name)
     installed_count = installed_count + 1
   end
   assert(installed_count > 0, "no locked plugins were installed")
@@ -513,12 +608,33 @@ local function run_assertions()
   assert(type(neotest) == "table" and type(neotest.run) == "table", "real Neotest did not load")
   local dap = require("dap")
   assert(type(dap) == "table" and type(dap.adapters) == "table", "real nvim-dap did not load")
-  assert(type(dap.adapters["pwa-node"]) == "function", "Nix JavaScript debug adapter was not configured")
-  assert(type(dap.adapters.codelldb) == "function", "Nix CodeLLDB debug adapter was not configured")
+  assert(vim.fn.exists(":DapNew") == 2, "explicit launch-selection command is unavailable")
+  assert(type(dap.adapters["pwa-node"]) == "function", "JavaScript debug adapter was not configured")
   assert(dap.configurations.typescript and dap.configurations.typescript[1].type == "pwa-node",
     "TypeScript DAP launch config is missing")
   assert(dap.configurations.rust and dap.configurations.rust[1].type == "codelldb",
     "Rust DAP launch config is missing")
+
+  -- Exercise the real native provider, not the deprecated load_launchjs helper.
+  -- All launch files and workspace changes are confined to the smoke directory.
+  local provider = assert(dap.providers.configs["dap.launch.json"])
+  assert(#provider() == 0, "empty workspace unexpectedly has launch configurations")
+  local defaults = vim.deepcopy(dap.configurations)
+  for _, language in ipairs({ "go", "rust", "typescript" }) do
+    local workspace = vim.fs.joinpath(work_dir, language)
+    vim.fn.mkdir(vim.fs.joinpath(workspace, ".vscode"), "p")
+    local filename = vim.fs.joinpath(workspace, ".vscode", "launch.json")
+    vim.fn.writefile(vim.split(launch_examples[language], "\n", { plain = true }), filename)
+    vim.cmd.cd(vim.fn.fnameescape(workspace))
+    local expected = vim.json.decode(launch_examples[language]).configurations
+    assert(vim.deep_equal(provider(), expected), "native launch discovery failed for " .. language)
+    expected[1].name = expected[1].name .. " (edited)"
+    vim.fn.writefile({ vim.json.encode({ version = "0.2.0", configurations = expected }) }, filename)
+    assert(vim.deep_equal(provider(), expected), "native provider did not reload edited launch file")
+  end
+  vim.cmd.cd(vim.fn.fnameescape(work_dir))
+  assert(#provider() == 0, "project launch entries leaked into the empty workspace")
+  assert(vim.deep_equal(dap.configurations, defaults), "project discovery changed shared defaults")
 
   local typescript = require("plugins.typescript")
   local preferences = typescript.opts.settings.tsserver_file_preferences
@@ -532,10 +648,14 @@ local function run_assertions()
   assert(type(conform) == "table" and type(conform.format) == "function", "real Conform module is unavailable")
   assert(type(conform.list_formatters) == "function", "Conform API did not initialize")
 
-  assert(package.loaded.mason == nil and package.loaded["mason-registry"] == nil,
-    "Mason was loaded with AZITHRO_TOOL_PROVIDER=nix")
-  for name in pairs(package.loaded) do
-    assert(type(name) ~= "string" or not name:match("^mason[%._%-]"), "Mason module was loaded: " .. name)
+  if mason_default then
+    check_mason(conform, dap)
+  else
+    assert(type(dap.adapters.codelldb) == "function", "Nix CodeLLDB debug adapter was not configured")
+    assert(package.loaded.mason == nil, "Mason was loaded with AZITHRO_TOOL_PROVIDER=nix")
+    for name in pairs(package.loaded) do
+      assert(type(name) ~= "string" or not name:match("^mason[%._%-]"), "Mason module was loaded: " .. name)
+    end
   end
 
   local blink_pack = vim.pack.get({ "blink.cmp" })[1]
@@ -605,6 +725,7 @@ local function run_assertions()
   blink_pairs_parser.remove_buffer(parser_bufnr)
   blink_binary_record.blink_pairs_native_match = { opening_col = native_pair[1].col, closing_col = native_pair[2].col }
 
+  check_navigation()
   local binary_record = blink_binary_record
   assert(parser_mock_calls > 0, "the parser manager config did not use the explicit smoke-only mock")
 
@@ -621,6 +742,7 @@ local function run_assertions()
 
   local report = {
     status = "passed",
+    tool_provider = require("config.runtime").tool_provider,
     neovim = vim.version().major .. "." .. vim.version().minor .. "." .. vim.version().patch,
     local_git_mirrors = mirror_count,
     installed_locked_plugins = installed_count,
@@ -664,6 +786,19 @@ end
 
 vim.opt.rtp:prepend(config_dir)
 local init_ok, init_err = xpcall(function()
+  if mason_default then
+    assert(vim.env.AZITHRO_TOOL_PROVIDER == nil, "Mason smoke must exercise the unset provider default")
+    -- Keep real Mason setup and headless LSP behavior, without fetching a registry.
+    local lsp = require("plugins.lsp.mason-lspconfig")
+    for _, dep in ipairs(lsp.dependencies) do
+      if type(dep) == "table" and dep[1] == "mason-org/mason.nvim" then
+        dep.opts.registry_cache = { refresh = false }
+      end
+    end
+    assert(require("plugins.mason-tools").opts.run_on_start == false, "unexpected startup tool installation")
+  else
+    assert(vim.env.AZITHRO_TOOL_PROVIDER == "nix", "expected explicit Nix provider")
+  end
   dofile(vim.fs.joinpath(config_dir, "init.lua"))
 end, debug.traceback)
 if not init_ok then
@@ -739,16 +874,21 @@ local function run()
 		GIT_CONFIG_GLOBAL = git_config,
 		GIT_CONFIG_NOSYSTEM = "1",
 		GIT_TERMINAL_PROMPT = "0",
-		-- Network partial clones need lazy blob fetching to materialize their checkout.
-		-- Only read-only inspection of existing user checkouts disables lazy fetch.
 		GIT_OPTIONAL_LOCKS = "0",
 		GCM_INTERACTIVE = "Never",
 		LANG = "C",
 		LC_ALL = "C",
-		AZITHRO_TOOL_PROVIDER = "nix",
 		AZITHRO_EXPERIMENTAL_UI = "0",
 		AZITHRO_PACK_LOCK = state_lock,
 	}
+	if not mason_default then
+		child_env.AZITHRO_TOOL_PROVIDER = "nix"
+	end
+	-- Avoid repeated fetches for missing history from shallow, complete mirrors.
+	-- Network partial clones still need lazy blob fetching for checkout.
+	if mirror_count == vim.tbl_count(lock.plugins) then
+		child_env.GIT_NO_LAZY_FETCH = "1"
+	end
 	if vim.env.AZITHRO_SMOKE_GIT_TRACE == "1" then
 		child_env.GIT_TRACE2_EVENT = path("git-trace2.json")
 		child_env.GIT_TRACE = path("git-trace.log")
@@ -776,8 +916,11 @@ local function run()
 	}, "\n"))
 	assert(report:find('"status":"passed"', 1, true), "child did not report smoke success:\n" .. report)
 	local summary = vim.json.decode(report)
-	print(("tests/smoke.lua: passed (Neovim %s; %d pinned plugins; native Blink Pairs; parsers mocked)")
-		:format(summary.neovim, summary.installed_locked_plugins))
+	print(("tests/smoke.lua: passed (%s; Neovim %s; %d pinned plugins; native Blink Pairs; parsers mocked)")
+		:format(summary.tool_provider, summary.neovim, summary.installed_locked_plugins))
+	if mason_default then
+		print("Mason default: setup and tool paths passed; no tool installs, server or adapter launches")
+	end
 end
 
 local ok, err = xpcall(run, debug.traceback)

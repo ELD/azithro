@@ -1,6 +1,5 @@
 return {
 	"romus204/tree-sitter-manager.nvim",
-	dependencies = {}, -- tree-sitter CLI must be installed system-wide
 	config = function()
 		vim.treesitter.language.register("bash", "zsh")
 		vim.treesitter.language.register("json", "jsonc")
@@ -25,28 +24,9 @@ return {
 
 		require("tree-sitter-manager").setup({
 			ensure_installed = {
-				"bash",
-				"css",
-				"go",
-				"gomod",
-				"gosum",
-				"gowork",
-				"graphql",
-				"html",
-				"http",
-				"javascript",
-				"json",
-				"lua",
-				"markdown",
-				"markdown_inline",
-				"rust",
-				"toml",
-				"tsx",
-				"typescript",
-				"vim",
-				"vimdoc",
-				"yaml",
-				"zig",
+				"bash", "css", "go", "gomod", "gosum", "gowork", "graphql", "html", "http",
+				"javascript", "json", "lua", "markdown", "markdown_inline", "rust", "toml",
+				"tsx", "typescript", "vim", "vimdoc", "yaml", "zig",
 			},
 			languages = languages,
 			auto_install = true,

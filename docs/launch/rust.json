@@ -1,0 +1,22 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Rust: prebuilt API binary",
+      "type": "codelldb",
+      "request": "launch",
+      "program": "${workspaceFolder}/target/debug/api",
+      "cwd": "${workspaceFolder}",
+      "args": ["--port", "8080"],
+      "env": { "APP_ENV": "development", "RUST_LOG": "debug" },
+      "stopOnEntry": false
+    },
+    {
+      "name": "Rust: attach local process",
+      "type": "codelldb",
+      "request": "attach",
+      "pid": "${command:pickProcess}",
+      "cwd": "${workspaceFolder}"
+    }
+  ]
+}

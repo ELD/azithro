@@ -1,0 +1,42 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "TS: API via tsx (monorepo)",
+      "type": "pwa-node",
+      "request": "launch",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["--import", "tsx"],
+      "program": "${workspaceFolder}/services/api/src/main.ts",
+      "cwd": "${workspaceFolder}/services/api",
+      "args": ["--port", "8080"],
+      "env": { "APP_ENV": "development" },
+      "sourceMaps": true,
+      "skipFiles": ["<node_internals>/**"],
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "TS: compiled API",
+      "type": "pwa-node",
+      "request": "launch",
+      "runtimeExecutable": "node",
+      "program": "${workspaceFolder}/services/api/dist/main.js",
+      "cwd": "${workspaceFolder}/services/api",
+      "outFiles": ["${workspaceFolder}/services/api/dist/**/*.js"],
+      "sourceMaps": true,
+      "args": ["--port", "8080"],
+      "env": { "APP_ENV": "development" },
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "TS: attach to local inspector",
+      "type": "pwa-node",
+      "request": "attach",
+      "address": "127.0.0.1",
+      "port": 9229,
+      "cwd": "${workspaceFolder}/services/api",
+      "sourceMaps": true,
+      "outFiles": ["${workspaceFolder}/services/api/dist/**/*.js"]
+    }
+  ]
+}

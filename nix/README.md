@@ -59,6 +59,12 @@ content from the immutable config. Setting `editableConfigPath` instead
 creates an out-of-store link to that absolute path and loads its `init.lua`;
 `configSource` is then unused.
 
+Selecting `editableConfigPath` takes effect only after building and activating
+that Home Manager output. A checkout link elsewhere does not change the managed
+`~/.config/nvim` target or the wrapper. Check the active link and runtime
+config/provider before diagnosing a missing mapping; see
+[Confirm which path is active](HOW-IT-WORKS.md#confirm-which-path-is-active).
+
 ## Module behavior and options
 
 - Enables `programs.neovim` without overriding its `package` option. The
@@ -72,11 +78,11 @@ creates an out-of-store link to that absolute path and loads its `init.lua`;
   package set is limited to base utilities `curl`, `fd`, `git`, `lazygit`, and
   `ripgrep`; runtimes `nodejs`, `go`, `rustup`, `python3`, and `unzip`; and
   `tree-sitter`, `gnumake`, `pkg-config`, and `stdenv.cc`. It contains no LSPs,
-  formatters, linters, debug adapters, or TypeScript. The wrapper selects Mason:
+  formatters, linters, debug adapters, or TypeScript. The wrapper defaults to Mason:
   language servers are ensured automatically, while `:MasonToolsInstall`
   installs other configured tools and `:Mason` manages and updates them. The
-  optional `AZITHRO_TOOL_PROVIDER=nix` runtime mode remains available for
-  externally provisioned tools, but is not the wrapper default.
+  `programs.azithro.toolProvider` option accepts `"mason"` (default) or `"nix"`.
+  Nix mode requires externally provisioned tools; it does not add a tool bundle.
 - Uses Home Manager's `sideloadInitLua` to load the selected source's
   `init.lua`. Home Manager implements this as an early `--cmd 'lua dofile(...)'`
   wrapper flag. Since the linked config directory also contains `init.lua`,
@@ -105,22 +111,32 @@ creates an out-of-store link to that absolute path and loads its `init.lua`;
 - Exposes optional `stitchrPath` as `AZITHRO_STITCHR_PATH`; `null` unsets it.
   The AI options export `AZITHRO_AI_ENABLED` and `AZITHRO_AI_MODEL`; AI is
   disabled by default and an empty model is treated as unset by Lua.
-- The migrated wrapper unsets `AZITHRO_JS_DEBUG_COMMAND`,
+- In Mason mode the wrapper unsets `AZITHRO_JS_DEBUG_COMMAND`,
   `AZITHRO_JS_DEBUG_SERVER`, `AZITHRO_CODELLDB_COMMAND`, and
   `AZITHRO_LIBLLDB_PATH` so inherited adapter overrides do not take precedence
-  over Mason-managed debug adapters.
+  over Mason-managed debug adapters. Nix mode preserves inherited overrides.
+
+The default is global-first: launch the managed editor normally with `nvim` to
+inherit global tools and exported variables. `nix develop` is optional for
+projects requiring different environments; use separate editor processes for
+distinct dev shells, not automatic environment switching.
+See [project environments](../docs/PROJECT-ENVIRONMENTS.md) for tool precedence,
+an example dev shell, and validation steps. The wrapper's provider selection
+cannot be overridden by setting `AZITHRO_TOOL_PROVIDER` in a project shell;
+change the Home Manager option and rebuild instead.
 
 ## Integration contract and validation status
 
-The Home Manager wrapper selects Mason: language servers are ensured
+The Home Manager wrapper defaults to Mason: language servers are ensured
 automatically, and `:MasonToolsInstall` explicitly installs the other
 configured Mason tools. `:Mason` is used to inspect and update them. The Nix
 package set is limited to base utilities, runtimes, and parser/build
 prerequisites; it contains no LSPs, formatters, linters, debug adapters, or
 TypeScript. The optional `AZITHRO_TOOL_PROVIDER=nix` runtime mode is retained
 for environments that provision tools externally, but is not the wrapper
-default. The wrapper unsets the four JavaScript/CodeLLDB override variables
-listed above.
+default; choose it with `programs.azithro.toolProvider = "nix"`. The wrapper
+unsets the four JavaScript/CodeLLDB override variables listed above only in
+Mason mode.
 
 The plugin-lock contract is unchanged: startup reads the single
 `AZITHRO_PACK_LOCK` setting before `vim.pack`; immutable and editable lock
