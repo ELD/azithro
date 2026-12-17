@@ -1,8 +1,9 @@
 local debug = require("config.debug")
+local go = require("config.languages.go").debug
 local tool_provider = debug.tool_provider()
 
 local dependencies = {
-  "leoluz/nvim-dap-go",
+  go.plugin,
   "theHamsta/nvim-dap-virtual-text",
   {
     "rcarriga/nvim-dap-ui",
@@ -48,7 +49,7 @@ return {
 
     dapui.setup()
     require("nvim-dap-virtual-text").setup()
-    require("dap-go").setup()
+    require(go.module).setup()
 
     dap.listeners.before.attach.dapui_config = dapui.open
     dap.listeners.before.launch.dapui_config = dapui.open

@@ -5,6 +5,17 @@ map("n", "<C-d>", "<C-d>zz", { desc = "Scroll down and center" })
 map("n", "<C-u>", "<C-u>zz", { desc = "Scroll up and center" })
 map("n", "n", "nzzzv", { desc = "Next search match and center" })
 map("n", "N", "Nzzzv", { desc = "Previous search match and center" })
+-- Keep Neovim's [d and ]d for all severities, including standalone linters.
+map("n", "[e", function()
+  vim.diagnostic.jump({ count = -vim.v.count1, severity = vim.diagnostic.severity.ERROR })
+end, { desc = "Previous error" })
+map("n", "]e", function()
+  vim.diagnostic.jump({ count = vim.v.count1, severity = vim.diagnostic.severity.ERROR })
+end, { desc = "Next error" })
+map("n", "<leader>cd", function() vim.diagnostic.open_float({ scope = "line" }) end,
+  { desc = "Show line diagnostics" })
+map("n", "<leader>cq", vim.diagnostic.setloclist, { desc = "Buffer diagnostics to location list" })
+
 map({ "n", "x" }, "<C-Space>", function()
   if vim.treesitter.get_parser() then vim.treesitter.select("parent") end
 end, { desc = "Expand syntax selection" })
@@ -26,7 +37,8 @@ local function move_selection(down)
 end
 
 map("x", "J", move_selection(true), { expr = true, desc = "Move selection down" })
-map("x", "K", move_selection(false), { expr = true, desc = "Move selection up" })
+map("x", "<Plug>(AzithroMoveUp)", move_selection(false), { expr = true, desc = "Move selection up" })
+map("x", "K", "<Plug>(AzithroMoveUp)", { desc = "Move selection up" })
 map("x", "<", "<gv", { desc = "Unindent and reselect" })
 map("x", ">", ">gv", { desc = "Indent and reselect" })
 
@@ -66,6 +78,10 @@ map("n", "<leader>cp", function()
   end
   vim.notify("Copied " .. path)
 end, { desc = "Copy file path" })
+
+map("n", "<leader>pp", function() Snacks.picker.projects() end, { desc = "Choose project" })
+map("n", "<leader>ps", function() require("config.sessions").save_current() end, { desc = "Save project session" })
+map("n", "<leader>pr", function() require("config.sessions").restore_current() end, { desc = "Restore project session" })
 
 map("n", "<leader>wv", "<C-w>v", { desc = "Split vertically" })
 map("n", "<leader>wh", "<C-w>s", { desc = "Split horizontally" })

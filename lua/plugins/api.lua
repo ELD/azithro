@@ -6,7 +6,7 @@ end
 
 local function websocket_terminal(command)
   if vim.fn.executable(command) ~= 1 then
-    vim.notify(command .. " is not installed or not on PATH", vim.log.levels.WARN)
+    vim.notify("Install " .. command .. " on PATH to use this WebSocket shortcut.", vim.log.levels.WARN)
     return
   end
 

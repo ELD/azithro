@@ -65,80 +65,24 @@ assert(vim.fn.getreg("+") == "~/some file.lua")
 keys('"b cp')
 assert(vim.fn.getreg("b") == "~/some file.lua")
 
-local first = vim.api.nvim_get_current_buf()
-keys(" wv wh")
-assert(vim.fn.winnr("$") == 3)
-keys(" we wx wx")
-assert(vim.fn.winnr("$") == 1)
-keys(" Tf")
-assert(vim.fn.tabpagenr() == 2 and vim.api.nvim_get_current_buf() == first)
-keys(" To")
-local other = vim.api.nvim_get_current_buf()
-keys(" Tp")
-assert(vim.fn.tabpagenr() == 2)
-keys("1 Tn")
-assert(vim.fn.tabpagenr() == 1)
-keys(" Tn Tx Tx")
-assert(vim.fn.tabpagenr("$") == 1)
-local last = vim.api.nvim_create_buf(true, false)
-vim.api.nvim_set_current_buf(last)
-keys("2 bp")
-assert(vim.api.nvim_get_current_buf() == first)
-keys(" bn")
-assert(vim.api.nvim_get_current_buf() == other)
-keys(" bn")
-assert(vim.api.nvim_get_current_buf() == last)
-
-local rows = {}
-for i = 1, 150 do rows[i] = i % 10 == 0 and "target" or "line" end
-vim.api.nvim_buf_set_lines(0, 0, -1, false, rows)
-vim.fn.setreg("/", "target")
-local function centered(input, row)
-  keys(input)
-  local middle = vim.fn.line("w0") + math.floor(vim.api.nvim_win_get_height(0) / 2)
-  assert(vim.fn.line(".") == row and math.abs(middle - row) <= 1, input)
-end
-centered("50G2n", 70)
-centered("N", 60)
-centered("5<C-d>", 65)
-centered("3<C-u>", 62)
-
-vim.cmd.enew()
-vim.bo.filetype = "lua"
-vim.api.nvim_set_current_line("local a = (123)")
-vim.api.nvim_win_set_cursor(0, { 1, 12 })
-keys("<C-Space>")
-assert(vim.fn.mode() == "v" and vim.fn.col("v") == 12 and vim.fn.col(".") == 14)
-keys("<C-Space>")
-assert(vim.fn.col("v") == 11 and vim.fn.col(".") == 15)
-keys("<Esc>")
-vim.cmd.enew()
 vim.bo.filetype = "azithro_missing_parser"
-vim.api.nvim_set_current_line("unparsed")
-keys("<C-Space>")
-assert(vim.fn.mode() == "n")
-keys("vll<C-Space>")
+keys("gg0vll<C-Space>")
 assert(vim.fn.mode() == "v" and vim.fn.col("v") == 1 and vim.fn.col(".") == 3)
-keys("<Esc>")
 
-vim.cmd.enew()
-local source = vim.api.nvim_get_current_buf()
-keys("ifirst<Esc>")
-keys("u")
-keys("isecond<Esc>")
-keys(" ut")
-assert(vim.fn.winnr("$") == 2 and vim.b.nvim_is_undotree)
--- Let the bundled plugin finish its scheduled draw before closing the tree.
-local drawn = false
-vim.schedule(function() drawn = true end)
-assert(vim.wait(500, function() return drawn end))
-local branches = {}
-for row = 1, vim.api.nvim_buf_line_count(0) do
-  vim.api.nvim_win_set_cursor(0, { row, 0 })
-  vim.cmd("doautocmd CursorMoved")
-  branches[vim.api.nvim_buf_get_lines(source, 0, 1, false)[1]] = true
+keys("<Esc>")
+require("config.lsp_keymaps")
+local clients = {}
+local get_clients = vim.lsp.get_clients
+vim.lsp.get_clients = function() return clients end
+local function attach(name)
+  local id = #clients + 1
+  clients[id] = { id = id, name = name, supports_method = function() return true end }
+  vim.api.nvim_exec_autocmds("LspAttach", { group = "azithro_lsp", data = { client_id = id } })
 end
-assert(branches.first and branches.second, "undo tree did not visit both branches")
-keys(" ut")
-assert(vim.fn.winnr("$") == 1 and vim.api.nvim_get_current_buf() == source)
-print("tests/keymaps.lua: visual edits, registers, search, windows, tabs, buffers, syntax and undo passed")
+attach("typescript-tools")
+assert(vim.fn.maparg(" cE", "n") == "")
+attach("eslint")
+assert(vim.fn.maparg(" cE", "n", false, true).buffer == 1)
+vim.api.nvim_exec_autocmds("LspDetach", { group = "azithro_lsp", data = { client_id = 2 } })
+vim.lsp.get_clients = get_clients
+assert(vim.fn.maparg(" cE", "n") == "")

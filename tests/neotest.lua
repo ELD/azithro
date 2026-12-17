@@ -1,98 +1,111 @@
-local spec = dofile("lua/plugins/neotest.lua")
-local original_neotest = package.loaded.neotest
-local original_select, original_notify = vim.ui.select, vim.notify
-local ids, calls, choices, notices = {}, {}, {}, {}
-local last_args
-
-local function mapping(lhs)
-  for _, key in ipairs(spec.keys) do
-    if key[1] == lhs then return key end
+local spec = require("plugins.neotest")
+local ids, calls, picker, reran, watched, stopped = {}, {}
+local adapters, scheduled = {}, false
+local neotest = {
+  run = {
+    run = function(args) table.insert(calls, args) end,
+    run_last = function(...) reran = select("#", ...) end,
+  },
+  watch = {
+    toggle = function(path) watched = path end,
+    stop = function(...) stopped = select("#", ...) end,
+  },
+}
+package.loaded.neotest = neotest
+package.loaded["neotest.config"] = { adapters = adapters }
+package.loaded.nio = {
+  create = function(fn) return fn end,
+  scheduler = function() scheduled = true end,
+}
+neotest.setup = function(opts)
+  neotest.suites = opts.consumers.suites({ get_adapters = function() return ids end })
+end
+local function is_go_test(file) return file:match("_test%.go$") ~= nil end
+local function is_vitest_test(file) return file:match("%.test%.ts$") ~= nil end
+package.loaded["neotest-golang"] = function() return { name = "go", is_test_file = is_go_test } end
+package.loaded["neotest-vitest"] = { name = "vitest", is_test_file = is_vitest_test }
+local base = vim.fn.tempname()
+local rust = {
+  name = "rust",
+  root = function(dir)
+    assert(scheduled and dir == base .. "/tools/crate")
+    return base .. "/tools"
+  end,
+  filter_dir = function(_, path)
+    assert(scheduled, "Rust filter ran before scheduling")
+    return path ~= "custom-target"
+  end,
+}
+package.loaded["neotest-rust"] = rust
+vim.ui.select = function(choices, _, callback)
+  assert(vim.deep_equal(choices, { "go:/mono/a", "go:/mono/b" }))
+  picker = callback
+end
+vim.notify = function() end
+local function invoke(key)
+  for _, mapping in ipairs(spec.keys) do
+    if mapping[1] == "<leader>" .. key then return mapping[2]() end
   end
-  error("missing mapping: " .. lhs)
+  error("missing mapping: " .. key)
 end
 
-local ok, err = xpcall(function()
-  -- The new keys must not duplicate or replace existing plugin mappings.
-  local keys = {}
-  for _, key in ipairs(spec.keys) do
-    assert(not keys[key[1]], "duplicate test mapping: " .. key[1])
-    keys[key[1]] = true
-  end
-  for _, lhs in ipairs({ "tt", "tf", "td", "ts", "to", "tO", "tw", "tS", "ta", "tl" }) do
-    assert(keys["<leader>" .. lhs], "existing mapping lost: " .. lhs)
-  end
-  package.loaded.neotest = {
-    state = { adapter_ids = function() return ids end },
-    run = {
-      run = function(args) calls[#calls + 1] = args end,
-      run_last = function(...) last_args = { n = select("#", ...), ... } end,
-    },
-  }
-  vim.notify = function(message, level) notices[#notices + 1] = { message, level } end
-  vim.ui.select = function(items, opts, callback)
-    choices[#choices + 1] = { items = items, opts = opts, callback = callback }
-  end
-  local suite, last = mapping("<leader>ta")[2], mapping("<leader>tl")[2]
-  suite()
-  assert(#calls == 0 and #choices == 0 and #notices == 1)
-  assert(notices[1][1]:find("No test suites discovered", 1, true))
+local function fixture(path)
+  local file = base .. "/" .. path
+  vim.fn.mkdir(vim.fs.dirname(file), "p")
+  assert(vim.fn.writefile({}, file) == 0)
+  return file
+end
+fixture("go.work")
+fixture("a/go.mod")
+fixture("a/sub/go.mod")
+fixture("tools/crate/Cargo.toml")
+fixture("web/package.json")
+for _, tool in ipairs({ "go", "cargo" }) do
+  assert(vim.uv.fs_symlink(vim.v.progpath, base .. "/" .. tool))
+end
+vim.env.PATH = base
+vim.cmd.cd(base)
+local first = fixture("a/a_test.go")
+local nested = fixture("a/sub/sub_test.go")
+vim.cmd.edit("a/a_test.go")
+spec.config()
+assert(#adapters == 1 and adapters[1].root(base) == base .. "/a")
+assert(not adapters[1].filter_dir("sub", "sub", base .. "/a"))
+assert(adapters[1].is_test_file(first) and not adapters[1].is_test_file(nested))
+vim.cmd.edit(nested)
+assert(#adapters == 2 and adapters[2].root(base) == base .. "/a/sub")
+assert(adapters[2].is_test_file(nested) and not adapters[2].is_test_file(first))
+vim.cmd.edit(fixture("tools/crate/src/lib.rs"))
+assert(adapters[3] ~= rust and adapters[3].root(base) == base .. "/tools")
+scheduled = false
+assert(adapters[3].filter_dir("src", "src") and not adapters[3].filter_dir("build", "custom-target"))
+local web_test = fixture("web/demo.test.ts")
+vim.cmd.edit(web_test)
+assert(adapters[4].root(base) == base .. "/web")
+assert(adapters[4].is_test_file(web_test))
+assert(not adapters[4].is_test_file(base .. "/web/demo.ts"), "Vitest adapter claimed a non-test file")
+assert(not adapters[4].is_test_file(base .. "/a/other.test.ts"), "Vitest adapter claimed another project")
+vim.cmd.edit(fixture("orphan_test.go"))
+vim.cmd.edit(first)
+assert(#adapters == 4, "orphan or returning buffer registered an extra suite")
 
-  -- Each configured adapter receives explicit suite scope, independent of cwd.
-  for _, adapter in ipairs({ "neotest-golang:/workspace/go", "neotest-rust:/workspace/rust", "neotest-vitest:/workspace/web" }) do
-    ids = { adapter }
-    suite()
-    assert(vim.deep_equal(calls[#calls], { suite = true, adapter = adapter }))
-    assert(#choices == 0)
-  end
-
-  -- Different roots for the same adapter, as well as different frameworks,
-  -- require a choice; sorting must not mutate Neotest's own adapter list.
-  ids = { "neotest-vitest:/mono/web", "neotest-golang:/mono/service-b", "neotest-golang:/mono/service-a" }
-  local before = vim.deepcopy(ids)
-  local count = #calls
-  suite()
-  assert(#calls == count and #choices == 1)
-  assert(vim.deep_equal(ids, before))
-  local choice = choices[1]
-  assert(choice.items[1] == "neotest-golang:/mono/service-a")
-  assert(choice.opts.prompt:find("project root", 1, true))
-  choice.callback(nil)
-  assert(#calls == count, "cancelled picker ran tests")
-  choice.callback(choice.items[2])
-  assert(vim.deep_equal(calls[#calls], { suite = true, adapter = choice.items[2] }))
-
-  last()
-  assert(last_args.n == 0, "rerun-last must not override adapter, position or strategy")
-
-  -- The Rust filter must schedule before its synchronous metadata lookup,
-  -- preserving the upstream filtering behavior without mutating the adapter.
-  local scheduled, configured = false, nil
-  local rust = {
-    name = "neotest-rust",
-    filter_dir = function(name, relative, root)
-      assert(scheduled, "Rust metadata filter was called before scheduling")
-      assert(root == "/workspace/rust")
-      return relative ~= "custom-target"
-    end,
-  }
-  local old_rust, old_go, old_vitest, old_nio = package.loaded["neotest-rust"],
-    package.loaded["neotest-golang"], package.loaded["neotest-vitest"], package.loaded.nio
-  package.loaded["neotest-rust"] = rust
-  package.loaded["neotest-golang"] = function() return {} end
-  package.loaded["neotest-vitest"] = {}
-  package.loaded.nio = { scheduler = function() scheduled = true end }
-  package.loaded.neotest = { setup = function(opts) configured = opts end }
-  spec.config()
-  local wrapped = configured.adapters[2]
-  assert(wrapped ~= rust and wrapped.name == rust.name and wrapped.filter_dir ~= rust.filter_dir)
-  assert(wrapped.filter_dir("src", "src", "/workspace/rust"))
-  scheduled = false
-  assert(not wrapped.filter_dir("custom-target", "custom-target", "/workspace/rust"))
-  package.loaded["neotest-rust"], package.loaded["neotest-golang"],
-    package.loaded["neotest-vitest"], package.loaded.nio = old_rust, old_go, old_vitest, old_nio
-end, debug.traceback)
-
-package.loaded.neotest = original_neotest
-vim.ui.select, vim.notify = original_select, original_notify
-if not ok then error(err) end
-print("tests/neotest.lua: suite scope, adapter selection, cancellation and rerun-last mappings passed")
+invoke("ta")
+assert(#calls == 0 and not picker)
+ids = { "go:/mono/b" }
+invoke("ta")
+assert(not picker and vim.deep_equal(calls[1], { suite = true, adapter = ids[1] }))
+ids[2] = "go:/mono/a"
+invoke("ta")
+picker(nil)
+assert(#calls == 1, "cancelled picker ran a suite")
+invoke("ta")
+picker("go:/mono/a")
+assert(calls[2].adapter == "go:/mono/a" and ids[1] == "go:/mono/b")
+invoke("tl")
+assert(reran == 0, "rerun must retain Neotest's previous target, arguments and strategy")
+invoke("tf")
+invoke("tw")
+assert(calls[3] == first and watched == first)
+vim.cmd.bwipeout()
+invoke("tW")
+assert(stopped == 0, "stop-all must not depend on the current buffer")

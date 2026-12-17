@@ -1,8 +1,12 @@
 # Azithro
 
-A small Neovim distribution that uses `zpack.nvim` to wrap Neovim's native `vim.pack` package manager with lazy-loading niceties. The name comes from `Z-Pak`, the common name for Azithromycin antibiotics.
+Azithro is my personal Neovim configuration for Rust, Go, TypeScript, API work,
+and debugging. It uses `zpack.nvim` to load plugins on demand with Neovim's
+native `vim.pack` package manager. The name comes from Z-Pak, a common name
+for a course of azithromycin.
 
-Azithro is aimed at day-to-day Rust, Go, TypeScript, API, and debugging workflows without becoming a large framework.
+I'm sharing it for reference. I change it to suit my own workflow and don't
+promise support or backward compatibility.
 
 See the [keymap cheatsheet](CHEATSHEET.md) for shortcuts grouped by workflow.
 For the Nix loading diagram and update workflow, read
@@ -24,21 +28,27 @@ For the Nix loading diagram and update workflow, read
 - A Nerd Font for icons and statusline glyphs.
 - `git`, `curl`, the tree-sitter CLI, and common build tools for language servers and parsers.
 
-Recommended external tools:
+Supply `tar` and `gzip` on the host for archive extraction. Standalone users
+also need `unzip`, which the Home Manager module provides. For system clipboard
+access, use macOS `pbcopy`/`pbpaste`, Wayland `wl-clipboard`, X11 `xclip`, or a
+terminal with OSC 52 support. Check `:checkhealth vim.provider` for detection.
 
-See the [external dependency audit](docs/DEPENDENCY-AUDIT.md) for the locked-plugin
-requirements, optional-tool gaps, and pending provisioning decisions.
+Project and optional feature tools:
 
 - Rust: `rustup`, `cargo`, `rustfmt`, `clippy`
 - Go: `go`
+- [Haskell](#haskell): matching GHC and HLS, Cabal and Fourmolu from Nix
 - TypeScript: `node`, `npm`, `pnpm`, or `yarn`
-- API/WebSocket: `websocat` or `wscat`
+- GitHub issue and PR pickers: install `gh` yourself. Check `gh auth status`
+  for authentication and `git remote -v` for a GitHub remote in the project.
+- [HTTP and WebSocket tools](#api-and-websocket-testing): supply GNU `sha256sum`
+  for Kulala downloads and install only the terminal client you use.
 
 Standalone usage and the Home Manager wrapper default to Mason. Language servers
 are ensured automatically; run `:MasonToolsInstall` explicitly for formatters,
 linters and debug adapters. Use `:Mason` to inspect and update Mason-managed
-tools. The Home Manager wrapper uses Nix for base utilities and runtime/build
-prerequisites, not editor tools. Plugins remain managed by ZPack in either mode.
+tools. The Home Manager wrapper uses Nix for base utilities, runtime/build
+prerequisites and the Haskell toolchain. ZPack manages plugins in both modes.
 Other users can select `programs.azithro.toolProvider = "nix"` in Home Manager
 (or `AZITHRO_TOOL_PROVIDER=nix` for standalone use) and provision editor tools
 externally. Mason remains the default.
@@ -55,10 +65,13 @@ Prioritized post-validation workflow improvements live in [BACKLOG.md](BACKLOG.m
 ## Check the running editor
 
 Run `:AzithroHealth` in the affected buffer. The read-only split shows the
-executable, resolved config, data directory, active lock, provider, clients
-and roots, formatter and linter order, adapter paths and missing commands.
+executable, resolved config, data directory, active lock, provider, LSP roots,
+discovered Neotest suites, DAP workspace and current session cwd, formatter
+and linter order, adapter paths and missing commands.
 Press `q` to close. Paths show current resolution, not a successful tool launch,
 authenticated GitHub session, working clipboard or installed Rust components.
+See [switching projects in one editor](docs/PROJECT-WORKFLOWS.md#switching-projects-in-one-editor)
+when the test and debug directories differ.
 
 The `azithro` development app and managed `nvim` app have separate data
 directories. Mason ensures configured servers at interactive startup, but
@@ -76,7 +89,9 @@ lua/config/
   autocmds.lua
   editor.lua
   keymaps.lua
+  languages/go.lua
   lsp.lua
+  lsp_keymaps.lua
 lua/plugins/
   api.lua
   blink/
@@ -107,10 +122,14 @@ Rust support leans on `rustaceanvim` rather than a plain `rust_analyzer` setup.
 - Debugging: `codelldb` through `nvim-dap`
 - Testing: `neotest-rust`
 - Syntax: Treesitter `rust`
+- Cargo dependencies: `crates.nvim` in `Cargo.toml`. See [Rust actions and workspace features](docs/PROJECT-WORKFLOWS.md#rust).
 
 ### Go
 
-Go support intentionally uses a minimal, composable stack rather than a dedicated Go workflow plugin:
+[Go settings](lua/config/languages/go.lua) list the filetypes, server settings,
+parsers, formatters and adapters used by the shared plugin configurations.
+`nvim-lspconfig` resolves the root from the file, preferring `go.work`, then
+`go.mod`, then `.git`. It also handles the standard library and module cache.
 
 - LSP: `gopls`
 - Formatting: `goimports` and `gofumpt` through `conform.nvim`
@@ -118,9 +137,28 @@ Go support intentionally uses a minimal, composable stack rather than a dedicate
 - Testing: `neotest-golang`
 - Syntax: Treesitter parsers for `go`, `gomod`, `gosum`, and `gowork`
 
-This keeps Go behavior aligned with the rest of the distro: LSP for language intelligence, Conform for formatting, DAP for debugging, and Neotest for tests.
+Opening a Go file starts gopls. Neotest and DAP initialize their Go adapters
+on first use. With Mason, run `:MasonToolsInstall` for the formatters and Delve.
 
-Future expansion could add `ray-x/go.nvim` if Go-specific commands become important, such as struct tag editing, coverage helpers, `GoImpl`, `GoIfErr`, `GoModTidy`, or richer Go test commands.
+### Haskell
+
+The Home Manager module supplies GHC, Cabal, HLS and Fourmolu together in both
+provider modes. [HLS needs a binary built for the project's GHC](https://haskell-language-server.readthedocs.io/en/latest/installation.html).
+Standalone users need the same tools on `PATH` before starting Neovim.
+
+Native `hls` attaches to `.hs`, `.lhs` and `.cabal` buffers when the external
+wrapper is available. It looks for `hie.yaml`, `stack.yaml`, `cabal.project`,
+then a package's `.cabal` file. Standalone files use their directory.
+HLS provides HLint diagnostics and Fourmolu formatting through Conform's LSP
+fallback (`SPC cf` or save). Use `SPC li` to check attachment and `SPC Hv`
+to compare HLS, PATH and project compiler versions. If the project selects a
+different GHC, start a fresh editor with a matching Nix toolchain.
+
+Use `SPC Hi` for `cabal repl` in the package or GHCi on a standalone file.
+Save changes before `SPC Hr` to reload. `SPC Hq` quits that REPL.
+`SPC Hb` and `SPC Ht` run Cabal build and test in the project terminal.
+These are [terminal commands](CHEATSHEET.md#haskell), separate from Neotest
+and DAP. A `stack.yaml` can select the HLS root but does not install Stack.
 
 ### TypeScript
 
@@ -133,13 +171,21 @@ TypeScript support uses `typescript-tools.nvim` instead of directly enabling `ts
 - Testing: `neotest-vitest`
 - Syntax: Treesitter `typescript`, `tsx`, and `javascript`
 
-Useful TypeScript mappings:
+These mappings are local to JavaScript, JSX, TypeScript and TSX buffers:
 
 - `<leader>co`: organize imports
 - `<leader>cM`: add missing imports
 - `<leader>cu`: remove unused
-- `<leader>cF`: fix all
+- `<leader>cF`: apply TypeScript fixes
 - `<leader>cT`: rename file
+
+`<leader>cE` runs `:LspEslintFixAll` in buffers with ESLint attached.
+Tailwind CSS starts for a `tailwind.config.*` file or a `tailwindcss`
+dependency in an ancestor `package.json`, up to the Git root. With the Nix
+provider, put `tailwindcss-language-server` on `PATH`.
+
+TypeScript hints show literal argument names, inferred parameter and return
+types, and enum values. Toggle them with `SPC uh`.
 
 ## LSP
 
@@ -151,7 +197,8 @@ setups that provision all required editor tools externally (Home Manager:
 `programs.azithro.toolProvider = "nix"`); it is not backed by
 a Nix LSP/formatter/linter/adapter bundle.
 
-Configured servers include:
+Both providers use the same [automatic server list](lua/plugins/lsp/mason-lspconfig.lua).
+Installing another server in Mason does not enable it in Azithro.
 
 - `bashls`
 - `cssls`
@@ -162,21 +209,38 @@ Configured servers include:
 - `jsonls`
 - `lua_ls`
 - `marksman`
-- `rust_analyzer`
+- `tailwindcss`
 - `taplo`
-- `ts_ls`
 - `yamlls`
 
-`rust_analyzer` and `ts_ls` are installed by Mason but excluded from automatic
-enabling: Rust and TypeScript are handled by `rustaceanvim` and
-`typescript-tools.nvim`.
+Mason also installs `rust_analyzer` and `ts_ls` for `rustaceanvim` and
+`typescript-tools.nvim`. These plugins start their own clients.
 
-LSP attach behavior lives in `lua/config/autocmds.lua` and provides buffer-local mappings for hover, rename, code actions and diagnostics, plus document highlights. Conform owns explicit formatting mappings, including buffers without an attached LSP.
+For Nix, both providers use `nil` and `nixfmt` on PATH. The Home Manager
+tool list includes both. `nil_ls` provides expression diagnostics and
+completion in flakes and modules. It does not evaluate Home Manager options.
+Conform runs `nixfmt` on save.
+
+In Lua buffers, `lazydev.nvim` adds Neovim and required plugin libraries to
+LuaLS, including unloaded packages in `site/pack/core/opt`. Use `gd` on
+`require("conform").format` to open its definition. A project `.luarc.json`
+or `.luarc.jsonc` disables LazyDev for that root.
+
+Use `grr` for references and `[[` / `]]` to move between matches highlighted
+by Snacks Words. [LSP mappings](lua/config/lsp_keymaps.lua) follow the
+capabilities of the clients attached to each buffer. The
+[`SPC l` group](CHEATSHEET.md#lsp-management) includes client roots, health,
+restart, stop, logs, code lenses and definition previews.
+
+Only warnings and errors get signs and underlines. Tiny Inline Diagnostic
+shows messages on the current line. Use `[d` / `]d` for all severities,
+`[e` / `]e` for errors, `SPC cd` for the line float and `SPC cq` for the
+buffer's location list. These also work with standalone linters.
 
 Inlay hints default on. `SPC uh` changes the current buffer across all its
 windows and survives additional client attachments and server restarts. A
-server can support hints yet return none, as with the current Go and TypeScript
-defaults. Check `:lua =vim.lsp.inlay_hint.is_enabled({bufnr=0})` and
+server can support hints yet return none for the current code.
+Check `:lua =vim.lsp.inlay_hint.is_enabled({bufnr=0})` and
 `:lua =vim.lsp.inlay_hint.get({bufnr=0})` separately. `SPC uw` changes wrap in
 one window. Use `:verbose setlocal wrap?` there to find the last setter.
 
@@ -268,6 +332,8 @@ Debug mappings:
 - `<leader>dc`: continue
 - `<leader>dp`: select a new launch configuration
 - `<leader>dR` / `<leader>dD`: Cargo runnables / debuggables (Rust buffers)
+  Use `<leader>dD` for Cargo targets. Rust now loads DAP on demand, so these
+  targets no longer appear automatically in the generic debug picker.
 - `<leader>di`: step into
 - `<leader>do`: step over
 - `<leader>dO`: step out
@@ -296,7 +362,8 @@ Test mappings:
 - `<leader>ts`: toggle test summary
 - `<leader>to`: open test output
 - `<leader>tO`: toggle output panel
-- `<leader>tw`: watch current file
+- `<leader>tw`: toggle the current file's test watch
+- `<leader>tW`: stop all test watches across projects
 - `<leader>tS`: stop test
 
 Suite scope is one Neotest adapter instance's discovered project root, **not**
@@ -306,16 +373,13 @@ prompts rather than silently choosing the first. With none discovered, open a
 test file and allow discovery to finish. The adapter determines root boundaries
 (such as a Go module, Cargo workspace, or Vitest project).
 
-Start testing from the actual module/workspace directory, particularly when
-opening nested, Git-ignored playgrounds from a parent repository. The pinned
-Neotest can associate already-open test buffers with the outer working directory
-when discovery cannot find their project root. That can cause Rust's Cargo
-metadata lookup to decode empty output, or Go to report a missing `go.mod`.
-With the local development environment active, use `cd test-workflows/rust`
-before `nvim src/main.rs`, or `cd test-workflows/go` before opening its test file.
-Check `:pwd` and the suite root shown by `<leader>ta`; restart from the correct
-directory to discard previously misregistered adapter roots. This changes test
-workspace context, not the global editor configuration or tool provider.
+Open a test file in each project you want to discover. You can start at the
+parent repository and switch between nested projects in the same editor.
+Go suites use the nearest `go.mod`, even when gopls uses a shared `go.work`.
+Rust uses the Cargo workspace reported for the file's crate. Vitest uses the
+nearest `package.json` and checks for a Vitest dependency. Opening a parent
+project does not automatically register every nested module or package.
+Use `:AzithroHealth` to inspect discovered roots without starting discovery.
 
 `<leader>tl` uses Neotest's session-wide last run, retaining its target, adapter,
 and arguments/strategy, including DAP. It can therefore rerun another project
@@ -328,8 +392,10 @@ matching `kulala-core` executable separately for each Neovim app. On first
 use, enter your license token in Kulala's prompt or export
 `KULALA_CORE_LICENSE_TOKEN` before launching Neovim. The Unix downloader
 needs `curl`, `sha256sum` and `chmod`. `:AzithroHealth` checks those paths
-without starting a download. HTTP requests require the backend; a licensed
-request and response remain unverified.
+without starting a download. Install GNU coreutils if `sha256sum` is missing.
+The Home Manager module leaves this tool and both WebSocket clients to you.
+The [licensed HTTP check](docs/DEPENDENCY-AUDIT.md#verification-on-2026-12-15)
+passed with Kulala 8.1.2 and core 3.2.4.
 
 To apply the [updated development lock](docs/DEPENDENCY-AUDIT.md#recheck-on-2026-12-13)
 to an existing `azithro` installation, start a fresh development session,
@@ -420,7 +486,9 @@ preferences. A fresh process resets temporary choices. Restoring a default
 `:mksession` file in a fresh process does not restore these switches.
 `sessionoptions+=localoptions` also saves local mappings and options, including
 wrap, spelling and relative numbers, but not hints, diagnostics or format
-flags. It remains opt-in pending the project-session work in W5.
+flags. [Project sessions](docs/PROJECT-WORKFLOWS.md#project-sessions) omit
+`localoptions`. Use `SPC pp` to choose a project, `SPC ps` to save its layout
+and `SPC pr` to restore it.
 
 ## Bootstrap
 
@@ -431,8 +499,8 @@ access; Nix deploying the config does not preinstall those plugins.
 
 Language servers are ensured automatically by Mason; run `:MasonToolsInstall`
 for the other configured tools and adapters. Use `:Mason` to inspect and update
-them. The Home Manager wrapper uses Nix only for base utilities and
-runtime/build prerequisites; editor tools are Mason-managed. Nix-provider mode
+them. The Home Manager wrapper supplies the [Haskell toolchain](#haskell)
+through Nix even with Mason selected. Nix-provider mode
 is an optional runtime choice for externally provisioned tools, not the Home
 Manager default. Mason tool installations and updates are mutable Neovim state:
 Nix rollback does not roll them back, and updating them does not require a Home
@@ -518,20 +586,10 @@ against an unrelated writer. Do not run multiple updaters at once.
 
 ## Validation
 
-Run `bash tests/run.sh` with unwrapped Neovim 0.13+ or set `NVIM` to its
-executable path. The runner isolates the offline suite from installed configs
-and plugins. It passed on 0.13 and 0.14 nightlies. Nix formatting
-and parse checks pass, as do read-only `nix/check.nix` immutable/editable
-evaluations for `aarch64-darwin` and `x86_64-linux` using current system-flake
-inputs. No builds or activation were performed.
-
-Add `--smoke-mason` to check Azithro's Mason default or `--smoke` to check
-the optional Nix provider. Both install locked plugins in disposable state
-and test native Blink Pairs matching. They require network access and skip
-Tree-sitter installation. The Mason smoke checks setup and command paths
-with an empty tool directory. Home Manager builds, real Mason installs,
-LSP sessions and debugger launches remain separate checks. See
-[tests/README.md](tests/README.md) and [nix/README.md](nix/README.md) for scope.
+Run `bash tests/run.sh` with an unwrapped Neovim 0.13+ for offline checks
+of the Lua configuration, lockfile safeguards, tool selection and editing
+behavior. See [the test notes](tests/README.md) to try a clean startup with
+real plugins or [the Nix notes](nix/README.md) for Home Manager checks.
 
 ## Notes
 

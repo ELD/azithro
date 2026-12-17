@@ -50,11 +50,12 @@ these probes do not close C3–C5.
 - Nix owns Neovim, the Lua configuration, base utilities, runtimes, and
   parser/build prerequisites. `nix/tools.nix` retains `curl`, `fd`, `git`,
   `lazygit`, `ripgrep`; `nodejs`, `go`, `rustup`, `python3`, `unzip`; and
-  `tree-sitter`, `gnumake`, `pkg-config`, `stdenv.cc` only.
+  `tree-sitter`, `gnumake`, `pkg-config`, `stdenv.cc`.
+- H1 adds `ghc`, `cabal-install`, `haskell-language-server` and `fourmolu`
+  for both providers so the HLS binary matches Nixpkgs' GHC.
 - Mason owns editor tools under the Home Manager default: it ensures LSPs
   automatically; `:MasonToolsInstall` explicitly installs other tools and
-  `:Mason` manages/updates them. The Nix package set has no LSPs, formatters,
-  linters, debug adapters, or TypeScript.
+  `:Mason` manages/updates them. Haskell is the exception.
 - `AZITHRO_TOOL_PROVIDER=nix` remains an optional runtime choice for externally
   provisioned tools; it is not the Home Manager default.
 - ZPack/native `vim.pack` owns plugin installations and interactive updates.
@@ -119,10 +120,10 @@ these probes do not close C3–C5.
   `AZITHRO_CODELLDB_COMMAND`, and `AZITHRO_LIBLLDB_PATH`. Real Mason-managed
   adapter sessions on target platforms remain a C4 workflow check; historical
   Nix adapter builds do not cover them.
-- [x] **T3 — Base Nix package inventory.** `nix/tools.nix` contains only
+- [x] **T3 — Base Nix package inventory.** `nix/tools.nix` contains
   `curl`, `fd`, `git`, `lazygit`, `ripgrep`; `nodejs`, `go`, `rustup`,
   `python3`, `unzip`; and `tree-sitter`, `gnumake`, `pkg-config`, `stdenv.cc`.
-  It contains no Nix LSPs, formatters, linters, adapters, or TypeScript. Mason
+  H1 adds the Haskell tools listed above. Mason
   binaries may require `nix-ld`/a compatible loader on NixOS; the module does
   not enable it, and Linux portability is not promised.
 
@@ -155,29 +156,22 @@ these probes do not close C3–C5.
   input, replacing SigmaVim wiring, independent editable checkout paths, wrapper
   app-name ownership, evaluation/build and activation boundaries. Root README
   documents runtime settings, lock updates, export, refresh and rollback.
-- [x] **V1 — Offline regressions.** `bash tests/run.sh` checks Lua syntax plus
-  runtime settings, TS preferences, ESLint ownership, provider-specific specs,
-  debugger/Rust adapter definitions, UI/Stitchr/AI optionality, native hooks,
+- [x] **V1 — Offline regressions.** `bash tests/run.sh` checks Lua syntax,
+  runtime settings, provider and adapter selection, editing preferences,
   `.envrc` safety and lock validation/concurrency guards.
-- [x] **V2 — Isolated plugin smoke (historical provider scope).**
-  `bash tests/run.sh --smoke` installs locked plugins in fresh data from
-  disposable Git mirrors where available, using a read-only config and writable
-  state. The smoke remains on the explicit externally provisioned
-  `AZITHRO_TOOL_PROVIDER=nix` path; it is not validation of the Home Manager
-  Mason-default wrapper. It checks ZPack, lazy events, Neotest-before-DAP,
-  Conform, TS preferences, Blink, and unloaded Mason modules. Blink Pairs native
-  parsing/matching passes. **Parser installer setup is deliberately mocked; this
-  is not C4.**
+- [x] **V2 — Isolated plugin smoke (historical).** The former smoke harness
+  installed pinned plugins in disposable state and checked provider setup,
+  lazy loading and native Blink Pairs matching. It mocked parser installation
+  and did not run the Home Manager wrapper. For a manual startup check, see
+  [the test notes](tests/README.md#try-a-clean-startup).
 - [x] **V3 — Mason-default Nix checks.** `nixfmt` and Nix parse checks pass.
   `nix/check.nix` immutable/editable evaluations pass for `aarch64-darwin` and
   `x86_64-linux` using current system-flake inputs, read-only. The offline suite
   passes on unwrapped `v0.13.0-nightly+544d8cd`. No builds or activation were
   performed; actual Mason runtime workflows remain C4.
-- [x] **V4 — Native update/restore round trip.** `tests/pack-integration.lua`
-  uses a local Git fixture and separate Neovim processes: install pinned commit,
-  offline update, export, refresh from read-only bundle, restart and native
-  lockfile-target restore. Installed revisions/manifests are asserted; canonical
-  locks remain unchanged. No private pack cache mutation or network required.
+- [x] **V4 — Native update/restore round trip (historical).** A local Git
+  fixture verified pinned install, offline update, export, refresh, restart and
+  native restore. The current suite tests the lock helpers directly.
 
 ## 5. External cutover gates — remaining work
 
@@ -222,9 +216,6 @@ these probes do not close C3–C5.
 
 ```sh
 bash tests/run.sh
-bash tests/run.sh --smoke-mason
-bash tests/run.sh --smoke
-NVIM_TEST=/path/to/compatible/neovim/bin/nvim bash tests/run.sh --smoke
 nixfmt --check nix/home-manager.nix nix/tools.nix nix/check.nix
 # Pinned standalone evaluation/build commands: nix/README.md.
 ```
@@ -236,9 +227,9 @@ nixfmt --check nix/home-manager.nix nix/tools.nix nix/check.nix
   `aarch64-darwin` and `x86_64-linux` using current system-flake inputs; Nix
   formatting and parse checks pass. These checks were read-only; no builds or
   activation were performed.
-- **M3 (2026-12-13, arm64 Darwin):** `--smoke-mason` passed with the provider
+- **M3 (2026-12-13, arm64 Darwin):** The former Mason smoke passed with the provider
   unset on `v0.14.0-nightly+8a7d6a8`. The real Mason integrations loaded with
-  registry refresh disabled and no installed Mason packages. `--smoke` passed
+  registry refresh disabled and no installed Mason packages. The Nix smoke passed
   with explicit `AZITHRO_TOOL_PROVIDER=nix` on `v0.13.0-nightly+8cf5599`.
   Both installed all 45 locked plugins, verified native Blink Pairs matching
   and checked `:DapNew` and launch discovery after loading Neotest first.
@@ -252,10 +243,8 @@ nixfmt --check nix/home-manager.nix nix/tools.nix nix/check.nix
   `ef3ae3d19d3f1ab1d3a5f318ad61ac0c707869bb`. Exact commands are documented.
 - Historical initial stable-package build was not a readiness pass: runtime
   probing exposed missing `packlockfile`; the module now rejects that package.
-- A smoke-fixture `.git`-only Blink checkout was traced to omitted semver tags in
-  temporary mirrors and fixed. Tests preserve source URLs and locked revisions.
-- The stronger native check exposed the genuine missed-build-hook cold-start
-  issue (R8); availability and actual delimiter matching now prevent false passes.
+- The former smoke exposed missing semver tags in temporary mirrors and a
+  missed Blink Pairs build hook on cold start (R8).
 - Initial readiness tests isolated configs/data/state and did not modify the
   system flake. Subsequent wiring changed `~/.nixos-config/flake.nix`, its shared
   Home Manager module, README, ignore rules and tools-update input list. The

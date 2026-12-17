@@ -1,8 +1,9 @@
+local go = require("config.languages.go")
 local M = {}
 
-M.formatters = { "goimports", "gofumpt", "prettierd", "prettier", "stylua", "shfmt", "taplo" }
+M.formatters = vim.list_extend(vim.list_slice(go.formatters), { "prettierd", "prettier", "stylua", "shfmt", "taplo" })
 M.linters = { "hadolint", "markdownlint-cli2", "shellcheck" }
-M.adapters = { "delve", "codelldb", "js-debug-adapter" }
+M.adapters = { go.debug.package, "codelldb", "js-debug-adapter" }
 
 function M.mason_path(...)
   return vim.fs.joinpath(require("mason.settings").current.install_root_dir, ...)

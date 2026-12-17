@@ -34,7 +34,7 @@ supported, and return to the same working context later.
 | 2 | Restore everyday editing and navigation | K1–K3 |
 | 3 | Make LSP actions and diagnostics predictable | L1–L3 |
 | 4 | Organize language support around buffers and project roots | A1–A2 |
-| 5 | Complete language workflows | H1, RUST1, M4, GO1, TS1, DEV1 |
+| 5 | Complete language workflows | H1, RUST1, M4, RUST2, GO1, TS1, DEV1 |
 | 6 | Restore project context and validate real workflows | W5–W6, E1–E2 as needed |
 | 7 | Measure startup and defer unnecessary work | F1–F2, E3 as needed |
 
@@ -109,7 +109,7 @@ Conform, Neotest, and DAP workflows when restoring older shortcuts.
     session preserves buffer exclusions. `SPC cf` remains available in normal
     and visual mode, now without requiring an attached LSP. Defaults, provider
     ownership, and existing timeout/C/C++ fallback policy are unchanged.
-  - **Validation:** offline tests cover precedence, new buffers, notifications,
+  - **Validation:** offline tests cover precedence, new buffers,
     and manual formatting. A focused test with the locked real Conform plugin
     passed actual save-event/disk-content checks and manual formatting with
     both automatic flags disabled and no attached LSP. No new exclusions or
@@ -164,13 +164,14 @@ Conform, Neotest, and DAP workflows when restoring older shortcuts.
 
 ## P2 — Improve dependency clarity and maintenance confidence
 
-- [ ] **M1 — Audit optional external command dependencies.**
-  - **Deferred at user request:** Revisit the remaining provisioning decisions
-    and HTTP validation once the Kulala license is available. Continue with M2.
+- [x] **M1 — Audit optional external command dependencies.**
+  - **Verified 2026-12-15:** The checkout's `SPC ar` mapping returned HTTP
+    `200` and `azithro-m1-ok` from a loopback server using the `nvim` app's
+    licensed core. `:checkhealth kulala` and the offline suite passed.
+    See the [dependency audit](docs/DEPENDENCY-AUDIT.md#verification-on-2026-12-15).
   - **Kulala decision (2026-12-13):** Keep Kulala and its per-app downloader.
     Updated only the development lock's Kulala entry to upstream `v8.1.2`
-    (`74770c99`, core `3.2.4`). The user's license is pending. Verify a real
-    HTTP response status and body once the backend is available.
+    (`74770c99`, core `3.2.4`).
   - **Validation:** The isolated offline suite passed. In a disposable Mason
     session, ZPack restored just Kulala from `6.35.2` to `8.1.2` using the
     prefetched tag and native offline lock targeting. After restart the real
@@ -178,15 +179,9 @@ Conform, Neotest, and DAP workflows when restoring older shortcuts.
     retained split settings and reached the installer with the core absent.
     Parser setup and backend installation were stubbed. See the
     [dependency recheck](docs/DEPENDENCY-AUDIT.md#recheck-on-2026-12-13).
-  - **Audit complete; implementation decisions pending:** findings and source
-    evidence are summarized in [dependency audit](docs/DEPENDENCY-AUDIT.md).
-    Key findings: locked Kulala requires a separate core backend and a
-    license-token-gated default download; Unix verification uses `sha256sum`.
-    `gh`/`sha256sum` are available globally but not explicit module packages;
-    both WebSocket clients are absent. Platform clipboard/archive prerequisites
-    need a clear contract. Do not add legacy jq/xmllint/grpcurl dependencies or
-    change packages/plugins until the recommendations are approved. No runtime,
-    package inventory, credentials, or plugin lock changes were made by the audit.
+  - **Ownership:** Users supply `gh`, `sha256sum` and their chosen WebSocket
+    client. The README documents archive and clipboard prerequisites. Offline
+    tests cover missing GitHub and WebSocket commands. Nix inventory is unchanged.
   - Inventory commands used by enabled features, including `gh`, WebSocket
     clients, and Kulala's dependencies at the locked plugin revision.
   - Decide which belong in `nix/tools.nix` and which remain optional/user-owned.
@@ -201,7 +196,6 @@ Conform, Neotest, and DAP workflows when restoring older shortcuts.
   - **Verified 2026-12-13:** A copy of the installed config reproduced the
     bundled-lock assertion in `tests/pack.lua`. The runner now gives offline
     commands a clean environment, temporary home and private XDG search paths.
-    Smoke source discovery runs outside that scope.
   - `bash tests/run.sh` passed on unwrapped `0.14.0-nightly+8a7d6a8` with
     the live installation and separately with conflicting config and data
     fixtures. Checks of 282 live paths, including lockfiles and plugin Git
@@ -213,25 +207,19 @@ Conform, Neotest, and DAP workflows when restoring older shortcuts.
     live Azithro installation, uses local modules, and leaves live state intact.
 
 - [x] **M3 — Align automated smoke coverage with the default provider.**
-  - **Verified 2026-12-13 on arm64 Darwin:** `bash tests/run.sh --smoke-mason`
+  - **Verified 2026-12-13 on arm64 Darwin:** The former Mason smoke
     passed on unwrapped `0.14.0-nightly+8a7d6a8`. With the provider unset,
     Mason loaded its integrations, prepended its temporary bin directory and
-    resolved Conform and lint commands there. `--smoke` passed with an explicit
-    `NVIM_TEST` on `0.13.0-nightly+8cf5599` and kept Mason unloaded.
+    resolved Conform and lint commands there. The Nix smoke passed on
+    `0.13.0-nightly+8cf5599` and kept Mason unloaded.
   - Both runs installed 45 locked plugins in fresh state, exercised native
-    Blink Pairs and passed the W1 launch discovery checks. The driver disables
-    lazy Git fetching when all mirrors are complete, avoiding the shallow
-    fetch timeout. See [test requirements](tests/README.md#full-plugin-smoke-tests)
+    Blink Pairs and passed the W1 launch discovery checks. The automated smoke
+    has since been retired. See [manual startup](tests/README.md#try-a-clean-startup)
     and [remaining host checks](NIX-READINESS.md#5-external-cutover-gates--remaining-work).
-  - After baseline validation, add a separate isolated Mason-path check rather
-    than treating the existing Nix-provider smoke as equivalent.
-  - Separate module loading, tool installation, real adapter launch, parser
-    compilation, and interactive checks so passing claims remain precise.
-  - **Done when:** repeatable checks exercise the Mason-default path in
-    disposable state and clearly identify platform/network requirements and
-    remaining manual checks. Reuse evidence from the Nix readiness checklist.
 
-- [ ] **M4 — Document project-specific Rust overrides.**
+- [x] **M4 — Document project-specific Rust overrides.**
+  - Verified Clippy with `["postgres","tracing"]` and `"all"` in two Cargo
+    workspaces with separate clients. See [analyzer features](docs/PROJECT-WORKFLOWS.md#analyzer-features).
   - Preserve the current all-features intent. The installed rust-analyzer schema
     uses `cargo.features = "all"`. Validate that spelling before replacing the
     deprecated `allFeatures = true` in [rust.lua](lua/plugins/rust.lua).
@@ -308,7 +296,7 @@ Conform, Neotest, and DAP workflows when restoring older shortcuts.
     either namespace and shows the executable Azithro will actually use.
 
 - [x] **R2 — Respect local wrap and inlay hint choices.**
-  - **Validation (2026-12-13):** `tests/inlay-hints.lua` reproduced the
+  - **Validation (2026-12-13):** A gopls integration check reproduced the
     second-attach reset before the fix. With the native default set once,
     the locked Snacks `882c996c` toggles passed on Neovim `0.13+7e2e3f8`
     and `0.14+8a7d6a8` nightlies. Two splits kept independent wrap values.
@@ -323,8 +311,8 @@ Conform, Neotest, and DAP workflows when restoring older shortcuts.
   - `SPC uh` controls the current buffer. [Startup](lua/config/autocmds.lua)
     sets `vim.lsp.inlay_hint.enable(true)` once. Check
     `:lua =vim.lsp.inlay_hint.is_enabled({bufnr=0})`.
-  - A client can support hints and return none. The reviewed gopls and
-    TypeScript defaults disable all hint categories. See GO1 and TS1.
+  - A client can support hints and return none. GO1 and TS1 enable selected
+    categories that the servers originally disabled.
   - **Done when:** verify two splits, two buffers, a second client attaching,
     and a server restart. Disabled hints stay off in that buffer, and enabled
     hints appear on examples where the server produces them.
@@ -336,7 +324,7 @@ Conform, Neotest, and DAP workflows when restoring older shortcuts.
     relative-number toggle respects locally hidden numbers. W3 still owns format
     flags. Native `localoptions` remains opt-in for W5 because it also saves
     local mappings and unrelated options.
-  - **Validation (2026-12-13):** `tests/preferences.lua` passed on the same
+  - **Validation (2026-12-13):** The original preference checks passed on the same
     0.13 and 0.14 nightlies as R2, including split isolation, hidden buffers,
     delete/wipe, diagnostics precedence and three-process session checks.
     `localoptions` restored wrap, spelling and relative numbers, but neither
@@ -359,7 +347,7 @@ Conform, Neotest, and DAP workflows when restoring older shortcuts.
 
 - [x] **K1 — Restore frequently used editing mappings.**
   - **Verified 2026-12-13:** The offline suite passed on the 0.13 and 0.14
-    nightlies used for M2. [Keymap tests](tests/keymaps.lua) exercised counted
+    nightlies used for M2. The original keymap checks exercised counted
     visual moves at buffer boundaries, indent retention, clipboard and named
     registers, substitution, centered navigation, windows, tabs and buffers.
     The clipboard provider was an in-memory fixture.
@@ -387,14 +375,14 @@ Conform, Neotest, and DAP workflows when restoring older shortcuts.
     Git subdirectory preserved all four reordered slots. Checked direct jumps,
     previous/next wrapping and menu selection. A separate 0.14 check verified
     deletion and saving with `q`. See [project files](CHEATSHEET.md#project-files).
-  - [Offline tests](tests/keymaps.lua) expanded `123` to `(123)` in Lua, left
+  - The original offline checks expanded `123` to `(123)` in Lua, left
     normal and visual modes intact without a parser and visited two undo
     branches with `SPC ut`. `SPC su` still opens Snacks undo history.
-  - [Full-plugin smokes](tests/README.md#full-plugin-smoke-tests) passed on
+  - The former full-plugin smokes passed on
     arm64 Darwin with 47 fresh locked checkouts each, Mason on 0.14 and Nix on
     0.13. They checked surround edits, native `s`, Blink's insert binding,
-    project navigation and WhichKey. The mirrors now retain named branches
-    and the smoke rejects empty checkouts even if Git reports the locked HEAD.
+    project navigation and WhichKey. The mirrors retained named branches
+    and the smoke rejected empty checkouts even if Git reported the locked HEAD.
   - Evaluate Harpoon 2 for persistent per-project slots, direct jumps to four
     files, a list picker and previous/next navigation. Recent files and open
     buffers do not preserve a user-selected order.
@@ -407,7 +395,16 @@ Conform, Neotest, and DAP workflows when restoring older shortcuts.
     selection expands in parsed files, missing parsers fail gracefully, and
     surround edits and undo navigation work without mapping conflicts.
 
-- [ ] **K3 — Restore cursor position and editing feedback.**
+- [x] **K3 — Restore cursor position and editing feedback.**
+  - **Verified 2026-12-14:** On Neovim 0.13 and 0.14 nightlies, reopening a
+    changed file restored the cursor, ignored a missing line and clamped a
+    shortened line. Explicit `+line` jumps won. A real gopls definition jump
+    on 0.14 landed on the definition instead of the saved position.
+  - Checked that yank highlighting clears and Markdown, TeX and plain TeX
+    disable automatic comment wrapping and continuation locally. Conform's
+    filetype formatters handle whitespace. Prettier preserved two-space hard
+    breaks, plain text kept trailing spaces, and either W3 toggle stopped
+    automatic formatting. The offline suite passed.
   - Restore the last valid cursor mark on ordinary file reopen. Skip special
     buffers and respect explicit jump targets. Flash yanked text briefly.
   - Review the old Markdown/TeX comment-continuation settings. Use filetype
@@ -418,7 +415,13 @@ Conform, Neotest, and DAP workflows when restoring older shortcuts.
 
 ## LSP usability
 
-- [ ] **L1 — Remove mapping conflicts and duplicate highlighting.**
+- [x] **L1 — Remove mapping conflicts and duplicate highlighting.**
+  - **Verified 2026-12-14:** On the 0.13 and 0.14 nightlies used for M2,
+    `grr` opened Snacks and all five native `gr` actions dispatched. With two
+    gopls clients, Neovim originally drew six marks for three references.
+    Each nonempty reply now replaces the previous highlights. Snacks Words
+    made one request per client, `[[` and `]]` navigated the three references,
+    and the original Go motions returned after the last client stopped.
   - Move the immediate `gr` Snacks references picker to `grr`. Preserve native
     `gra`, `gri`, `grn`, `grt` and `grx` for actions, implementations, rename,
     type definitions and code lenses. Scope LSP-only actions to capable buffers.
@@ -429,7 +432,16 @@ Conform, Neotest, and DAP workflows when restoring older shortcuts.
     highlight once, and navigation works after a second client attaches or
     detaches. Verify ordinary non-LSP buffers retain their native motions.
 
-- [ ] **L2 — Add a discoverable `SPC l` management group.**
+- [x] **L2 — Add a discoverable `SPC l` management group.**
+  - **Verified 2026-12-14:** WhichKey showed all eight [LSP controls](CHEATSHEET.md#lsp-management)
+    on both nightlies. Checked the root and definition previews, log split,
+    buffer lens toggle, missing-client messages and picker cancellation.
+    Restart reattached two buffers while another client answered a definition
+    request. Stop affected only the selection.
+  - `:lsp restart NAME` targets every matching client. The mapping uses
+    Neovim's guarded `client:_restart()` instead. On 0.14 a second gopls root
+    kept its client ID. `SPC lc` dispatched `gopls.generate` in a fixture
+    with execution intercepted.
   - Proposed keys: `li` for `Snacks.picker.lsp_config({ attached = 0 })`,
     `lh` for `:checkhealth vim.lsp`, `lr` / `ls` for `:lsp restart` / `:lsp stop`,
     `ll` for the log, `lc` / `lC` to run or toggle code lenses, `lp` to preview
@@ -438,7 +450,14 @@ Conform, Neotest, and DAP workflows when restoring older shortcuts.
     capabilities give useful feedback, and restarting one client leaves other
     clients usable. Document when a client is shared across buffers.
 
-- [ ] **L3 — Reduce diagnostic noise and support standalone linters.**
+- [x] **L3 — Reduce diagnostic noise and support standalone linters.**
+  - **Verified 2026-12-14:** On both nightlies, five mixed-severity findings
+    in a two-client buffer produced three signs and underlines, one inline
+    message on the current line and five location-list entries. Checked
+    counted `[d` / `]d` navigation and error-only `[e` / `]e`.
+  - Tiny Inline Diagnostic handles current-line messages. With no LSP,
+    nvim-lint ran ShellCheck 0.11.0 on save. `SC2086` appeared inline, in
+    the line float and in the location list. The offline suite passed.
   - Limit signs and underlines to warnings and errors. Keep information and
     hints accessible through floats, Snacks and Trouble. Add previous/next
     error motions and evaluate current-line virtual diagnostics alongside
@@ -450,7 +469,18 @@ Conform, Neotest, and DAP workflows when restoring older shortcuts.
 
 ## Language packs and project boundaries
 
-- [ ] **A1 — Separate language declarations from shared infrastructure.**
+- [x] **A1 — Separate language declarations from shared infrastructure.**
+  - **Go pilot:** [go.lua](lua/config/languages/go.lua) supplies the filetypes,
+    gopls settings, parsers, formatter order and adapter details. The shared
+    plugins still handle setup. `nvim-lspconfig` owns Go root detection.
+    Both providers now enable the same explicit server list. Mason still
+    installs the Rust and TypeScript servers for their dedicated plugins.
+  - **Verified 2026-12-14:** Disposable ZPack sessions with cached plugins
+    attached one client per Go and TypeScript buffer under both providers,
+    with either file opened first. Extra Mason package directories no longer
+    enabled unrelated servers. A simulated Mason install-success event
+    attached real gopls to an already open Go file. No downloads were tested.
+    Checked the parser list, Go adapter registration and the offline suite.
   - Start with one language. Consider `lua/config/languages.lua` for shared
     declarations and `lua/plugins/languages/` for ZPack specs. Each language
     declares filetypes, root markers, server settings, parsers, tools, mappings,
@@ -460,15 +490,37 @@ Conform, Neotest, and DAP workflows when restoring older shortcuts.
     Keep startup `init` hooks light. Distinguish installing plugins and tools
     from loading Lua modules and starting server processes. Tree-sitter already
     supports `auto_install` on filetype.
-  - Keep one LSP owner per language. Mason currently auto-enables installed
-    servers except `rust_analyzer` and `ts_ls`, so old installations may enable
-    extras. Reconcile the intended server list with the Nix provider and guard
-    against duplicate HLS clients if a Haskell plugin owns attachment.
+  - Keep one LSP owner per language. If a Haskell plugin owns attachment,
+    keep HLS out of the shared automatic server list.
   - **Done when:** a fresh app and an existing app attach the intended clients
     on the first matching file, with no unrelated language mappings or duplicate
     servers. Verify both provider paths.
 
-- [ ] **A2 — Activate by buffer and workspace, clean up by resource.**
+- [x] **A2 — Activate by buffer and workspace, clean up by resource.**
+  - **Neotest (2026-12-15):** Three isolated runs with cached plugins covered
+    suite-first and file-first discovery and buffers opened before setup.
+    Each found five project roots across Go, Rust and Vitest, including a
+    nested Go module, with one test each and no outer cwd suite. Returning
+    to the first project, closing a buffer and rerunning retained the intended
+    targets. These checks covered discovery and routing, not test execution.
+    `bash tests/run.sh` and `git diff --check` passed.
+  - **Buffer checks (2026-12-15):** In a disposable editor started at the
+    parent repository, two Go files shared one gopls client. A nested module
+    got a separate client and Bash used the repository root. After returning
+    to the first file and deleting its sibling buffer, the original client
+    and `gd` were still attached. ZPack's key installer scoped TypeScript,
+    Rust and HTTP actions to their buffers across a round trip through Go.
+  - `:AzithroHealth` lists discovered Neotest adapter roots, the DAP launch
+    workspace and the focused session's configured cwd alongside LSP roots.
+    Checked the report before and after loading the cached plugins.
+  - **DAP:** The locked nvim-dap (`cfa2d58`) and installed copy (`844fb68`)
+    picked up Go, then TypeScript, then an edited Go launch target on return.
+    `:tcd` and `:lcd` controlled launch discovery and `${workspaceFolder}`.
+    Switching buffers alone did not. No debugger was launched.
+  - **Cleanup:** `SPC tW` stops all Neotest watches. The locked watch consumer
+    removed both fixture autocmds in a disposable session. See
+    [switching projects](docs/PROJECT-WORKFLOWS.md#switching-projects-in-one-editor)
+    for individual watch, test, REPL and debugger controls.
   - Resolve language roots from the buffer, not just startup cwd. Support
     nested modules and mixed repositories. Surface the LSP root, Neotest
     adapter root and DAP working directory separately, preserving W1 and W4.
@@ -483,9 +535,19 @@ Conform, Neotest, and DAP workflows when restoring older shortcuts.
 ## Language workflows
 
 - [ ] **H1 — Establish Haskell support.**
-  - Spartanvim ensured the Haskell parser. Azithro can auto-install it but has
-    no explicit HLS workflow. Verify `haskell`, `lhaskell` and Cabal files,
-    including roots with `hie.yaml`, `cabal.project`, `*.cabal` or `stack.yaml`.
+  - **Deferred (2026-12-15):** Resume live validation when Haskell work
+    picks up again. Continue with RUST1 in the meantime.
+  - **Decision (2026-12-15):** Nix supplies GHC, Cabal, HLS and Fourmolu
+    in both providers. Native `hls` owns attachment, HLint and formatting.
+    See [Haskell](README.md#haskell) for project roots and terminal commands.
+  - **Verified:** Home Manager evaluated on `aarch64-darwin` and `x86_64-linux`.
+    Nixpkgs `0239e853` selects HLS `2.15.0.0` with a binary named for GHC
+    `9.12.4.20261102` on both. The offline suite passed. With server startup
+    intercepted, native LSP dispatch reached `.hs`, `.lhs` and `.cabal` files.
+    The real GHCi terminal loaded a standalone file, returned `41`, reloaded
+    the saved change, returned `42` and quit.
+  - **Pending:** HLS is absent from the running environment. After deployment,
+    check `SPC Hv` and the acceptance criteria below in a real Cabal project.
   - The review found Nix GHC `9.12.4.20261102` and Cabal, but no HLS wrapper.
     The local Mason registry required GHCup and listed a `9.12.2` HLS binary
     for that GHC series. Check the actual project compiler. Evaluate provisioning
@@ -498,7 +560,10 @@ Conform, Neotest, and DAP workflows when restoring older shortcuts.
     actions, formatting, REPL reload, build and test in a real Cabal project.
     A compiler mismatch should identify the selected GHC and HLS versions.
 
-- [ ] **RUST1 — Restore Rust and Cargo conveniences.**
+- [x] **RUST1 — Restore Rust and Cargo conveniences.**
+  - Verified a crates.io dependency update, macro expansion, a rendered E0308,
+    a selected workspace test and a CodeLLDB breakpoint in a member crate.
+    See [Rust workflows](docs/PROJECT-WORKFLOWS.md#rust).
   - Evaluate `crates.nvim` for versions, upgrades and features. Load only on
     `BufReadPre Cargo.toml` or `BufNewFile Cargo.toml`. Coordinate with Taplo.
   - Restore Rust-specific `K` hover actions without a later generic attach
@@ -508,7 +573,28 @@ Conform, Neotest, and DAP workflows when restoring older shortcuts.
   - **Done when:** edit a dependency, inspect a macro and a compiler error,
     run a selected test, and hit a CodeLLDB breakpoint in a Cargo workspace.
 
-- [ ] **GO1 — Extend gopls and Go actions before adopting a bundle.**
+- [x] **RUST2 — Rust editing ergonomics.**
+  - Added expression hover, parent module and documentation navigation,
+    Rust-aware joins and item moves. `SPC ca` handles grouped Rust actions.
+  - Enabled term search, deprecated-item filtering, `Self` in assists,
+    closure captures and unsafe adjustment hints.
+    See [Rust workflows](docs/PROJECT-WORKFLOWS.md#rust).
+
+- [x] **GO1 — Extend gopls and Go actions before adopting a bundle.**
+  - **Implemented:** [Go workflows](docs/PROJECT-WORKFLOWS.md#go) use gopls,
+    native snippets, Neotest and module-local terminal commands. No Go bundle
+    needed. `.gotmpl` uses gopls. Defer `templ` tooling until a project uses it.
+  - **Verified:** In a disposable Go module, `SPC uh` toggled field hints,
+    `SPC Gf` filled a struct and definition navigation opened its declaration
+    in another file. gopls offered to declare missing `io.Reader` methods.
+    `go test` passed and `nvim-dap-go` selected `TestAdd`. Delve stopped
+    inside `add`, where evaluating `a + b` returned `42`.
+    On save, Conform ran `goimports` then `gofumpt` without LSP fallback.
+    The corrected module printed `OK`. The active Mason install lacks
+    `gofumpt`, so this check used a temporary Mason root with v0.12.0.
+    Assignment hints repeated the type on simple literals,
+    so variable types and parameter names stay off. Offline checks cover
+    snippet placement, nested module selection and lint configuration.
   - Try `gopls.hints` with `assignVariableTypes`, `compositeLiteralFields`,
     `constantValues`, `functionTypeParameters`, `parameterNames`,
     `rangeVariableTypes` and `ignoredError`. These keys exist in the reviewed
@@ -522,22 +608,17 @@ Conform, Neotest, and DAP workflows when restoring older shortcuts.
   - **Done when:** verify imports and gofumpt on save, a refactoring, module
     navigation, test execution and Delve debugging in a real module or `go.work`.
 
-- [ ] **TS1 — Make TypeScript actions and tools project-aware.**
-  - Scope `SPC co`, `cM`, `cu`, `cF` and `cT` to JS, JSX, TS and TSX using
-    key-level `ft` in [typescript.lua](lua/plugins/typescript.lua). Expose
-    `:LspEslintFixAll` separately from `:TSToolsFixAll` when ESLint attaches.
-  - Try `includeInlayParameterNameHints = "literals"`,
-    `includeInlayFunctionParameterTypeHints = true`,
-    `includeInlayFunctionLikeReturnTypeHints = true` and
-    `includeInlayEnumMemberValueHints = true` in `tsserver_file_preferences`.
-  - Restore Tailwind CSS for relevant projects. Evaluate React, Next.js, Vue
-    or Svelte extras only for projects using them. Preserve W2's Mason tsserver
-    default unless a project needs an explicit, documented version override.
-  - **Done when:** verify hint toggles, imports, file rename, ESLint fixes,
-    Prettier, Vitest and Node source-map debugging in a nested package. Opening
-    a non-JS file first must not expose or load TypeScript actions.
+- [x] **TS1 — Make TypeScript actions and tools project-aware.**
+  - `SPC cE` follows ESLint attachment, separate from TypeScript's `SPC cF`.
+    Enabled literal argument names, parameter and return types, and enum
+    values. Kept Mason's tsserver and scoped Tailwind to projects with a
+    config or dependency. No framework extras were needed for the fixture.
+  - **Verified:** opened text first without loading TypeScript or exposing
+    its import key. In a nested package, tested hints and toggles, missing
+    imports, rename with reference updates, ESLint fixes, Conform Prettier,
+    Neotest Vitest and a source-mapped Node breakpoint in a TypeScript callback.
 
-- [ ] **DEV1 — Restore support for maintaining Azithro and its Nix host.**
+- [x] **DEV1 — Restore support for maintaining Azithro and its Nix host.**
   - Restore Nix analysis with `nil_ls` or evaluate `nixd` for flake and module
     options. Check Nix parser availability and route `nixfmt` through Conform.
   - Evaluate `lazydev.nvim` on Lua filetypes for dependency types, completion
@@ -548,7 +629,10 @@ Conform, Neotest, and DAP workflows when restoring older shortcuts.
 
 ## Project workflows and performance
 
-- [ ] **W5 — Restore project context when returning to work.**
+- [x] **W5 — Restore project context when returning to work.**
+  - [Project sessions](docs/PROJECT-WORKFLOWS.md#project-sessions) use native
+    `:mksession` and the Snacks picker. [Regression tests](tests/sessions.lua)
+    cover layout, project switching, launch directories and live terminal jobs.
   - Evaluate native sessions with the Snacks project picker. Decide which
     buffers, tabs, splits, working directories and R3 preferences to restore.
     Respect W2: changing directories does not change the inherited environment.
@@ -556,6 +640,14 @@ Conform, Neotest, and DAP workflows when restoring older shortcuts.
     without reviving stale tasks or selecting another project's launch targets.
 
 - [ ] **W6 — Validate complete workflows on the deployed provider.**
+  - [Deployed Mason results, 2026-12-17](docs/WORKFLOW-VALIDATION.md):
+    Go, Rust and TypeScript passed attachment, navigation, diagnostics, save
+    formatting, CLI checks and Neotest file/nearest runs on `1da53cc`.
+    Go and Rust hit breakpoints. ESLint diagnostics and fixes passed.
+    Cabal passed, but Haskell editor checks need the newer config, HLS
+    and Fourmolu. The deployed Go formatter chain passed after Mason installed
+    `gofumpt`. Direct and compiled TypeScript hit source breakpoints with
+    the installed adapter. The short compiled fixture needed `stopOnEntry`.
   - Extend M3 with a per-language record of what ran: first-file attachment,
     navigation, diagnostics, format-on-save, build, test, and a real breakpoint
     where supported. Record the app, tool versions, project root and any gaps.
@@ -565,7 +657,9 @@ Conform, Neotest, and DAP workflows when restoring older shortcuts.
   - **Done when:** each supported workflow has a reproducible example and a
     recorded result. Keep unsupported runners and manual checks explicit.
 
-- [ ] **F1 — Measure empty startup and first use separately.**
+- [x] **F1 — Measure empty startup and first use separately.**
+  - [Same-lock results and profiling commands](docs/PERFORMANCE.md) include
+    five warm starts per case and three first-use runs per Rust action.
   - In the development environment run
     `AZITHRO_PROFILING=1 nvim --startuptime "$TMPDIR/azithro-startup.log"`
     with a writable `TMPDIR`. Use separate logs for an empty editor and
@@ -577,6 +671,10 @@ Conform, Neotest, and DAP workflows when restoring older shortcuts.
     app, lock and project, including any delay shifted to the first action.
 
 - [ ] **F2 — Defer work that the current project does not need.**
+  - [Rust DAP results](docs/PERFORMANCE.md#measurements): loader time at
+    attachment fell from 14.2 to 2.0 ms. Neotest passed and CodeLLDB hit a
+    breakpoint. Project launch selection and individual theme, installer
+    and parser measurements remain open.
   - Opening Rust loaded DAP, DAP UI, virtual text and `nvim-dap-go`. In a
     disposable check, `dap.autoload_configurations = false` kept them unloaded
     until `require("dap")` while Rust attached and `SPC dD` remained mapped.

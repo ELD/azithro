@@ -114,7 +114,8 @@ in
       default = "mason";
       description = ''
         Editor tool provider. Mason owns servers, formatters, linters and
-        adapters by default. Nix mode requires externally provisioned editor
+        adapters by default. Both modes supply GHC and HLS together through
+        Nix. Nix mode requires externally provisioned editor
         tools and preserves inherited adapter override variables; this module
         does not install a Nix editor-tool bundle.
       '';

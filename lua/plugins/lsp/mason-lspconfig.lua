@@ -1,6 +1,7 @@
+local go = require("config.languages.go")
 local servers = {
-  "bashls", "cssls", "eslint", "gopls", "graphql", "html", "jsonls",
-  "lua_ls", "marksman", "taplo", "yamlls",
+  "bashls", "cssls", "eslint", go.server, "graphql", "html", "jsonls",
+  "lua_ls", "marksman", "tailwindcss", "taplo", "yamlls",
 }
 
 if require("config.runtime").tool_provider == "nix" then
@@ -14,15 +15,14 @@ if require("config.runtime").tool_provider == "nix" then
 end
 
 -- Rustaceanvim and typescript-tools start these servers themselves.
-local managed = { "rust_analyzer", "ts_ls" }
-vim.list_extend(servers, managed)
-table.sort(servers)
+local packages = vim.list_extend(vim.list_slice(servers), { "rust_analyzer", "ts_ls" })
+table.sort(packages)
 
 return {
   "mason-org/mason-lspconfig.nvim",
   opts = {
-    automatic_enable = { exclude = managed },
-    ensure_installed = servers,
+    automatic_enable = servers,
+    ensure_installed = packages,
   },
   dependencies = {
     "neovim/nvim-lspconfig",

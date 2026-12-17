@@ -15,6 +15,19 @@ requested, authenticated APIs contacted, or live editor state modified. Command
 availability was inspected in the agent's inherited host shell; that is distinct
 from proving behavior in a clean Home Manager wrapper.
 
+## Verification on 2026-12-15
+
+Kulala 8.1.2 installed core 3.2.4 through its licensed downloader for the
+`nvim` app on macOS. `:checkhealth kulala` found the app-local executable
+and passed. With the working checkout as the config and `nvim` as the data
+directory, `SPC ar` sent `GET /m1` to a loopback HTTP server. Kulala's
+`after_next_request` callback reported status `200` and body `azithro-m1-ok`.
+The separate `azithro` app still needs its own restore and backend download.
+
+Users supply `gh`, GNU `sha256sum` and whichever WebSocket client they use.
+The [requirements](../README.md#requirements) cover host archive and clipboard
+tools. No Nix package inventory changes were needed.
+
 ## Recheck on 2026-12-13
 
 **Decision:** Keep Kulala's per-app downloads. The development lock now
@@ -112,12 +125,10 @@ provides them all. Conversely, absence of optional `grpcurl`, `gotestsum`,
 
 ## Missing-dependency feedback
 
-- WebSocket helpers already check the requested executable and warn with its
-  name before opening a terminal. Improvement: include the chosen installation
-  convention after deciding which client to support by default.
-- The local GitHub mappings have no Azithro preflight; they rely on Snacks/CLI
-  process failures. Improve the error to distinguish missing `gh`, missing
-  authentication, and a directory without a GitHub remote. Do not auto-authenticate.
+- GitHub and WebSocket mappings check for the selected executable before
+  opening a picker or prompting for a URL. `tests/optional-tools.lua` checks
+  all six shortcuts with an empty search path. For GitHub setup issues,
+  check `gh auth status` and `git remote -v` separately.
 - Kulala has health/download errors, but its locked health check focuses on the
   backend and does not provide a comprehensive prerequisite check such as
   `sha256sum` availability. The [setup instructions](../README.md#api-and-websocket-testing)
@@ -126,15 +137,3 @@ provides them all. Conversely, absence of optional `grpcurl`, `gotestsum`,
   proof that rustfmt/Clippy are installed for the selected toolchain.
 - Linux loader compatibility for Mason/native binaries remains platform work;
   this audit does not establish NixOS runtime compatibility or configure nix-ld.
-
-## Remaining follow-up
-
-1. Verify the selected Kulala downloader and a real request once licensed.
-2. Choose whether `gh` is guaranteed by the reusable module or stays global/user-owned.
-3. Choose one WebSocket client or explicitly retain optional-only helpers.
-4. Decide whether to package `sha256sum` or require it on PATH. Clarify the
-   archive and platform clipboard prerequisites without indiscriminate packages.
-5. Add actionable guards/documentation and focused missing-command tests, then
-   update Nix inventory checks only for approved package changes.
-
-The M1 audit is complete. HTTP validation and the remaining package decisions are open.

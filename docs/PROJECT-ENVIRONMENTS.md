@@ -112,6 +112,7 @@ before startup, not by changing the environment of a running editor.
 | --- | --- | --- |
 | Node, Go, Cargo, rustc, rustfmt, Clippy | Inherited global environment and wrapper tools; optional dev-shell overrides | Same |
 | Standard LSP executables | Mason bin directory explicitly prepended to PATH | External PATH tools |
+| [Haskell](../README.md#haskell) | Nix GHC, Cabal, HLS and Fourmolu. HLS excludes Mason's bin directory. | Same Nix toolchain |
 | rust-analyzer | Rustaceanvim discovery on Mason-first PATH | External PATH tool |
 | TypeScript Tools' tsserver | TypeScript bundled with Mason's typescript-language-server | External/project discovery |
 | Conform formatters except rustfmt | Explicit Mason executable paths | External PATH executables |

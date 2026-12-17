@@ -150,12 +150,13 @@ For development, copy the checkout lock with the config. Do not run
 | Wrapper settings and config link | `nix/home-manager.nix` | Change module/options, build, activate |
 | Base utilities, runtimes, compiler tools | `nix/tools.nix` | Change packages, build, activate |
 | Plugin checkouts and revisions | ZPack and native `vim.pack` | `:ZPack update` / `:ZPack restore` |
-| Language servers | Mason | Ensured automatically; inspect/update with `:Mason` |
-| Formatters, linters, debug adapters | Mason | Install with `:MasonToolsInstall`; manage with `:Mason` |
+| GHC, Cabal, HLS and Fourmolu | `nix/tools.nix` | Update Nixpkgs together, build, activate |
+| Other language servers | Mason | Ensured automatically; inspect/update with `:Mason` |
+| Other formatters, linters, debug adapters | Mason | Install with `:MasonToolsInstall`; manage with `:Mason` |
 
 Nix supplies tools such as Git, ripgrep, Node, Go, Python, rustup, and the
-compiler prerequisites. This module does not supply language servers,
-formatters, linters, or debug adapters through Nix.
+compiler prerequisites. HLS needs a binary matching the project's GHC.
+Use `SPC Hv` in a Haskell buffer to inspect the versions.
 
 The wrapper fixes the app name to `nvim`, even if your shell has a different
 `NVIM_APPNAME`. Paths below assume the default XDG directories:

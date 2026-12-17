@@ -7,6 +7,7 @@ local local_servers = {
   eslint = "vscode-eslint-language-server",
   html = "vscode-html-language-server",
   jsonls = "vscode-json-language-server",
+  tailwindcss = "tailwindcss-language-server",
   yamlls = "yaml-language-server",
 }
 
@@ -76,12 +77,35 @@ function M.report()
       if folder.name ~= root then add("    workspace: " .. folder.name) end
     end
   end
+  section("Neotest suites (adapter:project root)")
+  local neotest = package.loaded.neotest
+  local suites = neotest and neotest.state and neotest.state.adapter_ids()
+  if not suites then
+    add("  Neotest not loaded")
+  elseif #suites == 0 then
+    add("  None discovered")
+  else
+    for _, id in ipairs(suites) do add("  " .. id) end
+  end
+
+  section("DAP")
+  add("  Launch workspace: " .. vim.fn.getcwd())
+  local dap = package.loaded.dap
+  local session = dap and dap.session()
+  if session then
+    local cwd = session.config.cwd
+    add("  Current session cwd: " .. (type(cwd) == "string" and cwd or "(adapter default)"))
+  else
+    add("  No active session")
+  end
+
   section("Language servers (PATH; attached clients can use project-local commands)")
   for _, name in ipairs({ "bash-language-server", "gopls", "graphql-lsp", "lua-language-server",
     "marksman", "rust-analyzer", "taplo" }) do
     check(name, name, server_fix)
   end
   local commands = vim.tbl_values(local_servers)
+  check("nil", "nil", "Install nil on PATH for Nix analysis.")
   table.sort(commands)
   for _, name in ipairs(commands) do check(name, name, server_fix) end
   if mason then
@@ -107,6 +131,7 @@ function M.report()
   end
   local conform, lint = package.loaded.conform, package.loaded.lint
   editor_tools("Formatters", tools.formatters, conform and conform.formatters_by_ft)
+  check("nixfmt", "nixfmt", "Install nixfmt on PATH for Nix formatting.")
   editor_tools("Linters", tools.linters, lint and lint.linters_by_ft)
 
   section("Debug adapters")
@@ -150,6 +175,13 @@ function M.report()
     check(name, name, "Check the project toolchain and restart.")
   end
   add("  Rustup shims do not verify components. Check rustfmt and Clippy for this toolchain.")
+  section("Haskell (Nix, both providers)")
+  for _, name in ipairs({ "ghc", "ghci", "cabal", "fourmolu" }) do
+    check(name, name, "Supply the Haskell toolchain through Nix and restart.")
+  end
+  local wrapper = require("config.languages.haskell").wrapper()
+  add("  HLS wrapper: " .. (wrapper or "[missing] Supply HLS with GHC through Nix and restart."))
+  add("  In a Haskell buffer, SPC Hv shows HLS and project GHC versions.")
   section("Host prerequisites and optional features")
   for _, name in ipairs({ "git", "curl", "tree-sitter", "cc", "tar", "gzip", "unzip" }) do
     check(name, name, "Supply the host prerequisite on PATH.")

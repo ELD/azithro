@@ -22,12 +22,15 @@ return {
 			end
 		end
 
+		local parsers = {
+			"bash", "css", "graphql", "html", "http",
+			"javascript", "json", "lua", "markdown", "markdown_inline", "nix", "rust", "toml",
+			"tsx", "typescript", "vim", "vimdoc", "yaml", "zig",
+		}
+		vim.list_extend(parsers, require("config.languages.go").parsers)
+		vim.list_extend(parsers, require("config.languages.haskell").parsers)
 		require("tree-sitter-manager").setup({
-			ensure_installed = {
-				"bash", "css", "go", "gomod", "gosum", "gowork", "graphql", "html", "http",
-				"javascript", "json", "lua", "markdown", "markdown_inline", "rust", "toml",
-				"tsx", "typescript", "vim", "vimdoc", "yaml", "zig",
-			},
+			ensure_installed = parsers,
 			languages = languages,
 			auto_install = true,
 			highlight = true,

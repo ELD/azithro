@@ -12,14 +12,17 @@ and dashboard shortcuts—not all Neovim or plugin defaults.
 
 ## Everyday essentials
 
-`:AzithroHealth` shows this app's config, lock, provider, LSP roots and tool
-paths. Press `q` to close. Run `:MasonToolsInstall` separately in each Mason
+`:AzithroHealth` shows this app's config, lock, provider, tool paths, LSP roots,
+Neotest suites, DAP launch workspace and current session cwd. Press `q` to
+close. Run `:MasonToolsInstall` separately in each Mason
 app for configured formatters, linters and adapters.
 
 | Keys | Action |
 |---|---|
 | `SPC SPC` | Smart file picker |
 | `SPC ff` | Find files |
+| `SPC fp` / `SPC pp` | Choose a project and restore its saved layout |
+| `SPC ps` / `SPC pr` | Save / restore the current [project session](docs/PROJECT-WORKFLOWS.md#project-sessions) |
 | `SPC ,` / `SPC fb` | Buffers |
 | `SPC /` / `SPC sg` | Grep |
 | `SPC sw` | Grep word / visual selection (N/X) |
@@ -99,31 +102,61 @@ All keys below follow `SPC`.
 
 ## Code and LSP
 
-LSP-attached mappings are buffer-local and require an attached server.
+Azithro adds navigation and code actions when an attached server supports
+them. After the last supporting client detaches, the previous mappings return.
 
 | Keys | Action |
 |---|---|
 | `gd` / `gD` | Definitions / declarations (Snacks picker) |
-| `gr` / `gI` / `gy` | References / implementations / type definitions |
+| `grr` / `gI` / `gy` | References / implementations / type definitions (Snacks) |
+| `gra` / `grn` | Native code action (N/X) / rename |
+| `gri` / `grt` / `grx` | Native implementation / type definition / run code lens |
 | `gai` / `gao` | Incoming / outgoing calls |
-| `K` | Hover (LSP-attached) |
-| `SPC rn` | Rename symbol (LSP-attached) |
-| `SPC ca` | Code action (LSP-attached, N/X) |
+| `[[` / `]]` | Previous / next highlighted reference in this buffer |
+| `K` | Hover |
+| `SPC rn` | Rename symbol |
+| `SPC ca` | Code action with Tiny Code Action (N/X) |
 | `SPC cf` | Format buffer/selection explicitly, even with format-on-save disabled (N/X; no LSP required) |
-| `[d` / `]d` | Previous / next diagnostic, with float (LSP-attached) |
-| `SPC cd` | Line diagnostic (LSP-attached) |
-| `SPC cq` | Diagnostics to location list (LSP-attached) |
-| `[[` / `]]` | Previous / next reference (N/T) |
+
+### LSP management
+
+| Keys | Action |
+|---|---|
+| `SPC li` | Inspect attached server configurations, client IDs and workspace roots |
+| `SPC lh` / `SPC ll` | Check LSP health / open the LSP log in a split |
+| `SPC lr` / `SPC ls` | Restart / stop a client attached to this buffer |
+| `SPC lc` / `SPC lC` | Run a code lens on this line / toggle lens display for this buffer |
+| `SPC lp` | Preview a definition. Press Enter to jump or Esc to cancel. |
+
+With several clients attached, restart and stop prompt for a client by name,
+ID and root. These actions affect every buffer sharing that client. Restart
+reattaches those buffers. Stop leaves the server configuration enabled.
 
 ### TypeScript
+
+These keys are local to JavaScript, JSX, TypeScript and TSX buffers.
 
 | Keys | Action |
 |---|---|
 | `SPC co` | Organize imports |
 | `SPC cM` | Add missing imports |
 | `SPC cu` | Remove unused |
-| `SPC cF` | Fix all |
+| `SPC cF` | Apply TypeScript fixes |
+| `SPC cE` | Apply ESLint fixes when ESLint is attached |
 | `SPC cT` | Rename file |
+
+## Haskell
+
+Available in Haskell, literate Haskell, `.cabal` and `cabal.project` buffers.
+
+| Keys | Action |
+|---|---|
+| `SPC Hi` | Open or focus GHCi for the package or standalone file |
+| `SPC Hr` / `SPC Hq` | Reload saved changes / quit that GHCi session |
+| `SPC Hb` / `SPC Ht` | Run `cabal build all` / `cabal test all` at the project root |
+| `SPC Hv` | Show HLS and project GHC versions with `--probe-tools` |
+
+Press `Esc` twice, then `q` to hide the REPL without quitting it.
 
 ## Git
 
@@ -171,9 +204,23 @@ All keys below follow `SPC`.
 | `dl` | Run last | `tS` | Stop test |
 | `dt` | Terminate | `ta` | Run suite (select adapter/project if needed) |
 | `du` | Toggle DAP UI | `tl` | Rerun last test/file/suite, preserving strategy |
-| `dp` | Select a new launch configuration | | |
+| `dp` | Select a new launch configuration | `tW` | Stop all test watches across projects |
 | `dR` | Cargo runnables (Rust only) | | |
 | `dD` | Cargo debuggables (Rust only) | | |
+
+Go: `SPC ca` implement interface on a diagnostic, `SPC Gf` fill struct,
+`SPC Gj` append JSON tag, `SPC Ge` insert error check. In Go or `go.mod`:
+`SPC Gc` coverage, `SPC Gt` tidy, `SPC Gg` generate, `SPC Gl` lint.
+See [Go workflows](docs/PROJECT-WORKFLOWS.md#go) for module scope.
+
+Rust: `K` hover actions, `SPC cm` expand macro, `SPC ce` explain error,
+`SPC cD` render diagnostic, `SPC ca` code actions, `SPC ct` choose test.
+Select an expression with `v`, then press `K` to inspect it. `V` then `K`
+still moves lines up. `SPC cP` opens the parent module, `SPC co` opens docs,
+`SPC cj` joins lines, and `SPC cK` / `SPC cJ` move items up / down.
+
+In `Cargo.toml`: `SPC cv` versions, `SPC cF` features, `SPC cu` compatible
+update, `SPC cU` upgrade across version requirements.
 
 Project settings live in `.vscode/launch.json` relative to the current working
 directory. See [project run/debug workflows](docs/PROJECT-WORKFLOWS.md) for
@@ -217,8 +264,15 @@ In the fenced-code-block editor: `Enter` applies changes; `q` closes the float.
 
 ## Outline, diagnostics, and TODOs
 
+Only warnings and errors get signs and underlines. Diagnostic navigation and
+lists include hints and information, even when only a standalone linter runs.
+
 | Keys | Action |
 |---|---|
+| `[d` / `]d` | Previous / next diagnostic |
+| `[e` / `]e` | Previous / next error only |
+| `SPC cd` | Show all diagnostics on the current line |
+| `SPC cq` | Open this buffer's diagnostics in the location list |
 | `SPC oo` / `SPC of` | Toggle outline / outline float |
 | `SPC on` / `SPC op` | Next / previous symbol |
 | `SPC xx` / `SPC xX` | Toggle diagnostics / buffer diagnostics |
@@ -296,8 +350,8 @@ These are dashboard shortcuts, not global mappings.
 Which-key labels these prefixes (they are not independent actions):
 
 `a` API · `b` buffer · `c` code · `d` debug · `f` find · `g` Git ·
-`gh` hunks · `h` Harpoon · `m` Markdown · `o` outline · `s` search · `t` test ·
+`gh` hunks · `h` Harpoon · `H` Haskell · `l` LSP · `m` Markdown · `o` outline · `s` search · `t` test ·
 `T` tab · `u` UI · `w` window · `x` diagnostics.
 
-Mappings live in `init.lua`, `lua/config/keymaps.lua`,
-`lua/config/autocmds.lua`, and `lua/plugins/`.
+Mappings live in `lua/config/keymaps.lua`, `lua/config/lsp_keymaps.lua`
+and `lua/plugins/`.

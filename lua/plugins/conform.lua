@@ -7,8 +7,9 @@ for _, name in ipairs(tools.formatters) do
 end
 
 local by_ft = {
-  go = { "goimports", "gofumpt" },
+  go = require("config.languages.go").formatters,
   lua = { "stylua" },
+  nix = { "nixfmt" },
   rust = { "rustfmt" },
   sh = { "shfmt" },
   toml = { "taplo" },

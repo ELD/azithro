@@ -188,6 +188,12 @@ let
         python3
         go
         rustup
+        ghc
+        cabal-install
+        haskell-language-server
+        fourmolu
+        nil
+        nixfmt
         tree-sitter
         gnumake
         pkg-config

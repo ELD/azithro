@@ -75,10 +75,11 @@ config/provider before diagnosing a missing mapping; see
   `NVIM_VERSION_MAJOR` and `NVIM_VERSION_MINOR` from the selected source's
   `CMakeLists.txt`. This accepts a pinned 0.13 nightly whose derivation version
   is a hash without accidentally accepting hashes as release versions. The Nix
-  package set is limited to base utilities `curl`, `fd`, `git`, `lazygit`, and
+  package set includes base utilities `curl`, `fd`, `git`, `lazygit`, and
   `ripgrep`; runtimes `nodejs`, `go`, `rustup`, `python3`, and `unzip`; and
-  `tree-sitter`, `gnumake`, `pkg-config`, and `stdenv.cc`. It contains no LSPs,
-  formatters, linters, debug adapters, or TypeScript. The wrapper defaults to Mason:
+  `tree-sitter`, `gnumake`, `pkg-config`, and `stdenv.cc`. Both providers also
+  include `ghc`, `cabal-install`, `haskell-language-server` and `fourmolu`.
+  Nixpkgs builds HLS for its default GHC. The wrapper defaults to Mason:
   language servers are ensured automatically, while `:MasonToolsInstall`
   installs other configured tools and `:Mason` manages and updates them. The
   `programs.azithro.toolProvider` option accepts `"mason"` (default) or `"nix"`.
@@ -130,9 +131,9 @@ change the Home Manager option and rebuild instead.
 The Home Manager wrapper defaults to Mason: language servers are ensured
 automatically, and `:MasonToolsInstall` explicitly installs the other
 configured Mason tools. `:Mason` is used to inspect and update them. The Nix
-package set is limited to base utilities, runtimes, and parser/build
-prerequisites; it contains no LSPs, formatters, linters, debug adapters, or
-TypeScript. The optional `AZITHRO_TOOL_PROVIDER=nix` runtime mode is retained
+package set supplies base utilities, runtimes, parser/build prerequisites and
+the [Haskell toolchain](../README.md#haskell). The optional
+`AZITHRO_TOOL_PROVIDER=nix` runtime mode is retained
 for environments that provision tools externally, but is not the wrapper
 default; choose it with `programs.azithro.toolProvider = "nix"`. The wrapper
 unsets the four JavaScript/CodeLLDB override variables listed above only in

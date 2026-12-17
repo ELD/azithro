@@ -5,6 +5,7 @@ vim.cmd("filetype plugin indent on")
 require("config.autocmds")
 require("config.editor")
 require("config.keymaps")
+require("config.lsp_keymaps")
 
 vim.api.nvim_create_user_command("AzithroHealth", function()
   require("config.health").show()

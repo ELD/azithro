@@ -2,6 +2,25 @@ local function picker(lhs, source, desc)
   return { lhs, function() Snacks.picker[source]() end, desc = desc }
 end
 
+local function haskell(key, action, desc)
+  return {
+    "<leader>H" .. key,
+    function() require("config.haskell_terminal").run(action) end,
+    ft = { "haskell", "lhaskell", "cabal", "cabalproject" },
+    desc = desc,
+  }
+end
+
+local function github_picker(lhs, source, desc, opts)
+  return { lhs, function()
+    if vim.fn.executable("gh") ~= 1 then
+      vim.notify("Install GitHub CLI (gh) on PATH, then run gh auth login.", vim.log.levels.WARN)
+      return
+    end
+    Snacks.picker[source](opts)
+  end, desc = desc }
+end
+
 local function show_zpack_plugins()
   local ok, api = pcall(require, "zpack.api")
   if not ok then
@@ -72,7 +91,17 @@ return {
     indent = { enabled = true },
     input = { enabled = true },
     notifier = { enabled = true },
-    picker = { enabled = true, layout = { preset = "sidebar", position = "right" } },
+    picker = {
+      enabled = true,
+      layout = { preset = "sidebar", position = "right" },
+      sources = {
+        projects = {
+          confirm = function(picker, item)
+            require("config.sessions").open_project(picker, item)
+          end,
+        },
+      },
+    },
     quickfile = { enabled = true },
     scope = { enabled = true },
     scroll = { enabled = true },
@@ -80,6 +109,13 @@ return {
     words = { enabled = true },
   },
   keys = {
+    haskell("b", "build", "Cabal build"),
+    haskell("t", "test", "Cabal test"),
+    haskell("i", "repl", "Open GHCi"),
+    haskell("r", "reload", "Reload GHCi"),
+    haskell("q", "quit", "Quit GHCi"),
+    haskell("v", "versions", "Show HLS and project GHC versions"),
+
     picker("<leader><space>", "smart", "Smart Find Files"),
     picker("<leader>,", "buffers", "Buffers"),
     picker("<leader>/", "grep", "Grep"),
@@ -100,10 +136,10 @@ return {
     picker("<leader>gS", "git_stash", "Git Stash"),
     picker("<leader>gd", "git_diff", "Git Diff (Hunks)"),
     picker("<leader>gf", "git_log_file", "Git Log File"),
-    picker("<leader>gi", "gh_issue", "GitHub Issues (open)"),
-    { "<leader>gI", function() Snacks.picker.gh_issue({ state = "all" }) end, desc = "GitHub Issues (all)" },
-    picker("<leader>gp", "gh_pr", "GitHub Pull Requests (open)"),
-    { "<leader>gP", function() Snacks.picker.gh_pr({ state = "all" }) end, desc = "GitHub Pull Requests (all)" },
+    github_picker("<leader>gi", "gh_issue", "GitHub Issues (open)"),
+    github_picker("<leader>gI", "gh_issue", "GitHub Issues (all)", { state = "all" }),
+    github_picker("<leader>gp", "gh_pr", "GitHub Pull Requests (open)"),
+    github_picker("<leader>gP", "gh_pr", "GitHub Pull Requests (all)", { state = "all" }),
 
     picker("<leader>sB", "grep_buffers", "Grep Open Buffers"),
     picker("<leader>sg", "grep", "Grep"),
@@ -130,16 +166,6 @@ return {
     picker("<leader>su", "undo", "Undo History"),
     picker("<leader>uC", "colorschemes", "Colorschemes"),
 
-    picker("gd", "lsp_definitions", "Goto Definition"),
-    picker("gD", "lsp_declarations", "Goto Declaration"),
-    { "gr", function() Snacks.picker.lsp_references() end, nowait = true, desc = "References" },
-    picker("gI", "lsp_implementations", "Goto Implementation"),
-    picker("gy", "lsp_type_definitions", "Goto T[y]pe Definition"),
-    picker("gai", "lsp_incoming_calls", "C[a]lls Incoming"),
-    picker("gao", "lsp_outgoing_calls", "C[a]lls Outgoing"),
-    picker("<leader>ss", "lsp_symbols", "LSP Symbols"),
-    picker("<leader>sS", "lsp_workspace_symbols", "LSP Workspace Symbols"),
-
     { "<leader>z",  function() Snacks.zen() end, desc = "Toggle Zen Mode" },
     { "<leader>Z",  function() Snacks.zen.zoom() end, desc = "Toggle Zoom" },
     { "<leader>.",  function() Snacks.scratch() end, desc = "Toggle Scratch Buffer" },
@@ -152,8 +178,6 @@ return {
     { "<leader>un", function() Snacks.notifier.hide() end, desc = "Dismiss All Notifications" },
     { "<c-/>",      function() Snacks.terminal() end, desc = "Toggle Terminal" },
     { "<c-_>",      function() Snacks.terminal() end, desc = "which_key_ignore" },
-    { "]]",         function() Snacks.words.jump(vim.v.count1) end, desc = "Next Reference", mode = { "n", "t" } },
-    { "[[",         function() Snacks.words.jump(-vim.v.count1) end, desc = "Prev Reference", mode = { "n", "t" } },
     {
       "<leader>N",
       desc = "Neovim News",
@@ -174,6 +198,10 @@ return {
     }
   },
   init = function()
+    vim.api.nvim_create_autocmd("VimLeavePre", {
+      group = vim.api.nvim_create_augroup("azithro_project_sessions", { clear = true }),
+      callback = function() require("config.sessions").save_current(true) end,
+    })
     vim.api.nvim_create_autocmd("User", {
       pattern = "VeryLazy",
       callback = function()

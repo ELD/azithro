@@ -35,6 +35,29 @@ across projects using the same inherited global tools/environment.
 See [project environments](PROJECT-ENVIRONMENTS.md) for provider precedence and
 the supported launch/switch policy.
 
+### Switching projects in one editor
+
+Run `:AzithroHealth` in the source buffer to compare these paths without
+starting a test runner or debugger:
+
+- `*` marks the LSP clients attached to this buffer. For Go, a parent `go.work`
+  takes precedence over the nearest `go.mod`. Closing one file leaves other
+  files on the same client attached. `SPC ls` explicitly stops the whole client.
+- Neotest lists discovered `adapter:root` pairs across the session. Use `SPC ta`
+  to choose a suite when several are active. `SPC tl` repeats the previous run
+  even if you switched projects.
+- DAP shows where the next launch looks for `.vscode/launch.json` and the
+  current session's configured `cwd`. If omitted, the adapter chooses the
+  directory. Changing tabs does not move a running process.
+
+For example, keep the first tab open, use `:tabnew`, then `:tcd /path/to/second`
+and open a file there. Use `SPC dp` for a fresh target. `gT` returns to the
+previous tab. Stop a running test with `SPC tS`, toggle a file watch with
+`SPC tw`, or stop all watches with `SPC tW`. `SPC dr` closes an open DAP REPL
+window. Use `SPC dt` to terminate the debug session itself.
+
+### Launch file format
+
 Use standard JSON without trailing commas. Adapter types must match Azithro's
 registered names: `go`, `codelldb`, and `pwa-node`. Arbitrary VS Code extension
 features are not supported. See `:help dap-launch.json` and `:help dap-configuration`.
@@ -52,6 +75,31 @@ imported launch files and run the equivalent command before launching. A failed
 build must be fixed before launching; otherwise an old binary could be debugged.
 
 ## Go
+
+In a `.go` file, use `SPC ca` on a missing-method diagnostic to implement
+an interface. For example, add `var _ io.Reader = (*Reader)(nil)` and ask
+gopls to stub the missing methods. Use `SPC Gf` inside an empty struct
+literal to fill its fields. `SPC Gj` appends an editable JSON tag to a
+field. `SPC Ge` inserts an error check below the current line. Adjust the
+return values to match the function.
+
+`SPC uh` toggles hints for positional struct fields, constant values,
+inferred type arguments and discarded errors. Use `SPC tt` to run the
+nearest test or `SPC td` to debug it with Delve.
+
+Save changes first. These terminal commands run in the nearest `go.mod`
+directory, even under a parent `go.work`, in both Go and `go.mod` buffers:
+
+| Key | Command |
+| --- | --- |
+| `SPC Gc` | `go test -cover ./...` |
+| `SPC Gt` | `go mod tidy` |
+| `SPC Gg` | `go generate ./...` (runs project generators) |
+| `SPC Gl` | `golangci-lint run ./...` with the nearest `.golangci.{yml,yaml,toml,json}` at or above the module |
+
+Lint runs on demand in the terminal so it doesn't duplicate gopls diagnostics
+in the editor. Supply `golangci-lint` on `PATH` for projects that use it.
+Files ending in `.gotmpl` use gopls template support.
 
 - Adjust `cmd/api`, arguments, and `buildFlags` in the example to your service.
 - Run normally: `go run -tags=dev ./cmd/api --port 8080`.
@@ -71,6 +119,61 @@ Prefer Rustaceanvim's Cargo-aware commands after rust-analyzer initializes:
 | --- | --- | --- |
 | `<leader>dR` | `:RustLsp runnables` | Select and run a Cargo target/test |
 | `<leader>dD` | `:RustLsp debuggables` | Select, build, and debug a Cargo target/test |
+| `<leader>ct` | `:RustLsp testables` | Choose a test in the current file |
+| `K` | `:RustLsp hover actions` | Inspect a symbol and its actions |
+| `<leader>cm` | `:RustLsp expandMacro` | Expand the macro under the cursor |
+| `<leader>ce` | `:RustLsp explainError` | Explain a compiler error code |
+| `<leader>cD` | `:RustLsp renderDiagnostic` | Show the compiler's rendered diagnostic |
+| Characterwise Visual `K` | `:RustLsp hover range` | Inspect the selected expression |
+| `<leader>ca` | `:RustLsp codeAction` | Browse actions at the cursor or for a selection |
+| `<leader>cP` | `:RustLsp parentModule` | Open the parent module |
+| `<leader>co` | `:RustLsp openDocs` | Open docs.rs for the symbol |
+| `<leader>cj` | `:RustLsp joinLines` | Join lines using Rust syntax |
+| `<leader>cK` / `<leader>cJ` | `:RustLsp moveItem up` / `down` | Move an item up or down |
+
+Use `v` to select part of an iterator chain and press `K` to inspect its type.
+With `V`, `K` still moves lines up. `<leader>ca` uses Rustaceanvim for grouped
+actions and the usual selection menu for ungrouped actions.
+
+Rust-analyzer prefers `Self` in generated code and hides deprecated completions.
+Term search suggests expressions that fit the expected type. If completion
+feels slow, set `"rust-analyzer.completion.termSearch.enable": false` in the
+workspace settings below. Closure hints show captured values. Implicit
+adjustments appear as prefixes in unsafe code. Toggle hints with `<leader>uh`.
+
+In a workspace, open the member's entry point or test file to get its targets.
+Set a breakpoint on an executable line with `<leader>db`, then use `<leader>dD`
+and select that binary or test.
+
+In `Cargo.toml`, put the cursor on a crates.io dependency. Use `<leader>cv`
+for versions, `<leader>cF` for features, `<leader>cu` for a compatible update,
+or `<leader>cU` to allow a breaking upgrade. For `workspace = true`, edit the
+version in the root `[workspace.dependencies]`. `crates.nvim` fetches registry
+metadata; Taplo handles TOML completion, validation and formatting.
+
+### Analyzer features
+
+Azithro enables all features and runs Clippy. For mutually exclusive backends,
+select one in the workspace's `.vscode/settings.json`:
+
+```json
+{
+  "rust-analyzer.cargo.features": ["postgres", "tracing"],
+  "rust-analyzer.check.command": "clippy"
+}
+```
+
+Set `"rust-analyzer.cargo.noDefaultFeatures": true` if the default features
+enable a conflicting backend. Run `:RustAnalyzer reloadSettings` in a Rust
+buffer after editing settings. Restart the client after toolchain changes or
+if the target list stays stale. Rustaceanvim 6 can share a client across
+workspaces. Use separate Neovim sessions for simultaneous feature profiles.
+
+`rust-toolchain.toml` selects the toolchain and components. Pass features
+explicitly to terminal builds, for example `cargo build -p api --features postgres,tracing`.
+`.vscode/launch.json` controls debugger launches.
+
+### Run and debug arguments
 
 Use `:RustLsp runnables --port 8080` or `:RustLsp debuggables --port 8080` to
 override executable arguments; `:RustLsp! runnables` / `:RustLsp! debuggables`
@@ -130,6 +233,32 @@ Also switch to a second project/tab and confirm its own configurations appear.
 For TypeScript verify source-map breakpoints, and test the project's inspector
 attach path. For Rust test Cargo-aware commands after LSP initialization.
 
-Automated offline checks validate example structure and mappings. The plugin
-smoke checks real native launch-file discovery/reloading and retention of
-defaults; it does **not** claim real service launches or breakpoint verification.
+The offline suite checks debug adapter selection. Verify launch-file discovery
+and breakpoints in the project itself.
+
+## Project sessions
+
+Use `<leader>fp` or `<leader>pp` to open the Snacks project picker. Selecting a
+project saves the current tab's context when it is safe to do so, then restores
+that project's saved session. If no session exists, Neovim changes the current
+tab's directory to the selected project and opens the file picker. `<leader>ps`
+saves the current project session explicitly, and `<leader>pr` restores it.
+Azithro also saves the current project on exit.
+If modified buffers or active terminal jobs are present, session restore is
+skipped and the picker opens files instead. This leaves unsaved work and active
+tasks intact.
+
+Session files live under `stdpath("state")/azithro-sessions` and are keyed by
+the canonical project root. A session restores displayed file buffers, splits,
+and the working directory. Tabs are included only when every tab belongs to the
+same project; in a mixed-project editor, only the current tab is saved, and
+other open tabs remain untouched. Neovim may retain files from those tabs as
+listed buffers, but does not reopen them in the selected project's windows.
+Hidden buffers, terminals, unsaved changes, and non-file or cross-project
+windows are not saved. Save modified files before switching projects or exiting.
+
+Sessions do not restore R3 window-local options, buffer hint state, diagnostic
+filters, or formatting toggles. The saved background preference remains
+independent of project sessions. Session restore does not start build/test
+tasks or debug sessions. `:tcd` changes Neovim's tab directory, not its inherited
+environment; use a separate Neovim process for a different dev shell.

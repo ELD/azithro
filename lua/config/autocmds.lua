@@ -1,86 +1,64 @@
+local editing_group = vim.api.nvim_create_augroup("azithro_editing", { clear = true })
+
+vim.filetype.add({ extension = { gotmpl = "gotmpl" } })
+vim.api.nvim_create_autocmd("FileType", {
+  group = editing_group,
+  pattern = { "go", "gomod" },
+  callback = function(args) require("config.go_actions").attach(args.buf) end,
+})
+
+-- Restore during the read so jumps to a definition or :edit +line take precedence.
+vim.api.nvim_create_autocmd("BufReadPost", {
+  group = editing_group,
+  callback = function(args)
+    local ft = vim.bo.filetype
+    if vim.bo.buftype ~= "" or vim.wo.diff or ft == "gitcommit" or ft == "gitrebase" then
+      return
+    end
+    local cursor = vim.api.nvim_win_get_cursor(0)
+    if cursor[1] ~= 1 or cursor[2] ~= 0 then
+      return
+    end
+    local mark = vim.api.nvim_buf_get_mark(args.buf, '"')
+    if mark[1] > 0 and mark[1] <= vim.api.nvim_buf_line_count(args.buf) then
+      vim.api.nvim_win_set_cursor(0, mark)
+    end
+  end,
+})
+
+vim.api.nvim_create_autocmd("TextYankPost", {
+  group = editing_group,
+  callback = function() vim.hl.hl_op() end,
+})
+
+vim.api.nvim_create_autocmd("FileType", {
+  group = editing_group,
+  pattern = { "markdown", "tex", "plaintex" },
+  callback = function()
+    vim.opt_local.formatoptions:remove({ "c", "r", "o" })
+  end,
+})
+
 vim.diagnostic.config({
   float = {
     border = "rounded",
     source = true,
   },
   severity_sort = true,
+  signs = { severity = { min = vim.diagnostic.severity.WARN } },
+  underline = { severity = { min = vim.diagnostic.severity.WARN } },
+  -- Tiny Inline Diagnostic displays messages on the current line.
   virtual_text = false,
 })
-
-local lsp_group = vim.api.nvim_create_augroup("azithro_lsp", { clear = true })
-local highlight_group = vim.api.nvim_create_augroup("azithro_lsp_document_highlight", { clear = true })
 
 -- Set the default once. Neovim keeps buffer overrides across client restarts.
 vim.lsp.inlay_hint.enable(true)
 
-local highlight_method = vim.lsp.protocol.Methods.textDocument_documentHighlight
-
-local function has_other_highlighter(bufnr, client_id)
-  for _, client in ipairs(vim.lsp.get_clients({ bufnr = bufnr, method = highlight_method })) do
-    if client.id ~= client_id then
-      return true
-    end
+-- Snacks Words requests highlights once, but Neovim appends each client's reply.
+local highlight = vim.lsp.handlers["textDocument/documentHighlight"]
+vim.lsp.handlers["textDocument/documentHighlight"] = function(err, result, ctx, config)
+  if result and #result > 0 and vim.lsp.buf_is_attached(ctx.bufnr, ctx.client_id) then
+    vim.lsp.util.buf_clear_references(ctx.bufnr)
+    highlight(err, result, ctx, config)
   end
-  return false
 end
-
-vim.api.nvim_create_autocmd("LspAttach", {
-  group = lsp_group,
-  callback = function(args)
-    local client = vim.lsp.get_client_by_id(args.data.client_id)
-    if not client then
-      return
-    end
-
-    local bufnr = args.buf
-    local map = function(mode, lhs, rhs, desc)
-      vim.keymap.set(mode, lhs, rhs, { buffer = bufnr, desc = desc })
-    end
-
-    map("n", "K", vim.lsp.buf.hover, "LSP Hover")
-    map("n", "<leader>rn", vim.lsp.buf.rename, "LSP Rename")
-    map({ "n", "x" }, "<leader>ca", function()
-      local ok, tiny_code_action = pcall(require, "tiny-code-action")
-      if ok then
-        tiny_code_action.code_action()
-      else
-        vim.lsp.buf.code_action()
-      end
-    end, "LSP Code Action")
-    map("n", "[d", function()
-      vim.diagnostic.jump({ count = -1, float = true })
-    end, "Previous Diagnostic")
-    map("n", "]d", function()
-      vim.diagnostic.jump({ count = 1, float = true })
-    end, "Next Diagnostic")
-    map("n", "<leader>cd", vim.diagnostic.open_float, "Line Diagnostic")
-    map("n", "<leader>cq", vim.diagnostic.setloclist, "Diagnostics Location List")
-
-    if not client:supports_method(highlight_method, bufnr) or has_other_highlighter(bufnr, client.id) then
-      return
-    end
-    vim.api.nvim_create_autocmd({ "CursorHold", "CursorHoldI" }, {
-      group = highlight_group,
-      buffer = bufnr,
-      callback = vim.lsp.buf.document_highlight,
-    })
-    vim.api.nvim_create_autocmd({ "CursorMoved", "CursorMovedI" }, {
-      group = highlight_group,
-      buffer = bufnr,
-      callback = vim.lsp.buf.clear_references,
-    })
-  end,
-})
-
-vim.api.nvim_create_autocmd("LspDetach", {
-  group = lsp_group,
-  callback = function(args)
-    if has_other_highlighter(args.buf, args.data.client_id) then
-      return
-    end
-    vim.api.nvim_clear_autocmds({ group = highlight_group, buffer = args.buf })
-    if vim.api.nvim_buf_is_valid(args.buf) then
-      vim.api.nvim_buf_call(args.buf, vim.lsp.buf.clear_references)
-    end
-  end,
-})

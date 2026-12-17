@@ -2,5 +2,7 @@ return {
   "rachartier/tiny-inline-diagnostic.nvim",
   event = "VeryLazy",
   priority = 1000,
-  opts = {},
+  opts = {
+    options = { overwrite_events = { "LspAttach", "DiagnosticChanged" } },
+  },
 }
