@@ -101,12 +101,14 @@ function M.report()
 
   section("Language servers (PATH; attached clients can use project-local commands)")
   for _, name in ipairs({ "bash-language-server", "gopls", "graphql-lsp", "lua-language-server",
-    "marksman", "rust-analyzer", "taplo", "zls" }) do
+    "marksman", "rust-analyzer", "taplo" }) do
     check(name, name, server_fix)
   end
   local commands = vim.tbl_values(local_servers)
   check("nil", "nil", "Install nil on PATH for Nix analysis.")
   check("zig fmt", "zig", "Install Zig on PATH for formatting.")
+  local zls = require("config.toolchain").find("zls")
+  add("  zls: " .. (zls or "[missing] Install ZLS alongside Zig through Nix and restart."))
   table.sort(commands)
   for _, name in ipairs(commands) do check(name, name, server_fix) end
   if mason then

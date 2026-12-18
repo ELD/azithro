@@ -15,19 +15,8 @@ function M.root(path)
   return vim.fs.root(path, { "hie.yaml", "stack.yaml", "cabal.project" }) or M.package_dir(path)
 end
 
--- Mason prepends its bin directory. Exclude it for both the wrapper and
--- the versioned server the wrapper selects for the project's GHC.
 function M.wrapper()
-  local mason = vim.env.MASON and vim.fs.joinpath(vim.env.MASON, "bin")
-  local dirs = vim.tbl_filter(function(dir)
-    return dir:sub(1, 1) == "/" and dir ~= mason
-  end, vim.split(vim.env.PATH or "", ":"))
-  for _, dir in ipairs(dirs) do
-    local wrapper = vim.fs.joinpath(dir, "haskell-language-server-wrapper")
-    if vim.fn.executable(wrapper) == 1 then
-      return wrapper, table.concat(dirs, ":")
-    end
-  end
+  return require("config.toolchain").find("haskell-language-server-wrapper")
 end
 
 M.lsp = {

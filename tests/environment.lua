@@ -53,6 +53,8 @@ for _, name in ipairs({ "ts_ls", "rust_analyzer" }) do
 end
 assert(not vim.tbl_contains(mason_lsp.ensure_installed, "hls"))
 assert(not vim.tbl_contains(mason_lsp.automatic_enable, "hls"))
+assert(not vim.tbl_contains(mason_lsp.ensure_installed, "zls"))
+assert(not vim.tbl_contains(mason_lsp.automatic_enable, "zls"))
 
 local haskell = require("config.languages.haskell")
 local src = project .. "/pkg/src/Main.lhs"
@@ -75,13 +77,18 @@ vim.env.MASON, vim.env.PATH = mason, mason .. "/bin"
 assert(not haskell.wrapper())
 assert(vim.uv.fs_symlink(vim.v.progpath, project .. wrapper))
 vim.env.PATH = vim.env.PATH .. ":" .. project
-local enabled, hls_count = nil, 0
+assert(vim.uv.fs_symlink(vim.v.progpath, mason .. "/bin/zls"))
+assert(vim.uv.fs_symlink(vim.v.progpath, project .. "/zls"))
+local enabled, hls_count, zls_count = nil, 0, 0
 vim.lsp.enable = function(servers)
+  if servers == "zls" then zls_count = zls_count + 1; return end
   if servers == "hls" then hls_count = hls_count + 1 else enabled = servers end
 end
 package.loaded["mason-lspconfig"] = { setup = function() end }
 mason_spec.config(mason_spec, mason_lsp)
 assert(hls_count == 1 and not enabled)
+assert(zls_count == 1 and vim.lsp.config.zls.cmd[1] == project .. "/zls")
+assert(vim.lsp.config.zls.cmd_env.PATH == project)
 assert(vim.tbl_contains(mason_lsp.automatic_enable, "tailwindcss"))
 local web = project .. "/web"
 vim.fn.mkdir(web .. "/src", "p")
@@ -122,6 +129,7 @@ assert(settings.tsserver_path == nil, "Nix inherited Mason's tsserver")
 
 require("plugins.lsp.mason-lspconfig").config()
 assert(hls_count == 2)
+assert(zls_count == 2)
 assert(vim.deep_equal(mason_lsp.automatic_enable, enabled), "Mason and Nix enable different servers")
 assert(vim.tbl_contains(enabled, "gopls"))
 assert(not vim.tbl_contains(enabled, "ts_ls") and not vim.tbl_contains(enabled, "rust_analyzer"))

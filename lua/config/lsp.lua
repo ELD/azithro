@@ -30,6 +30,13 @@ vim.lsp.config("tailwindcss", {
 
 vim.lsp.config(go.server, go.lsp)
 
+-- Use the ZLS installed alongside Zig, even if Mason still has an older copy.
+local zls, zig_path = require("config.toolchain").find("zls")
+if zls then
+  vim.lsp.config("zls", { cmd = { zls }, cmd_env = { PATH = zig_path } })
+  vim.lsp.enable("zls")
+end
+
 -- HLS comes from the GHC toolchain, not Mason, in both provider modes.
 local wrapper, path = haskell.wrapper()
 if wrapper then
