@@ -61,35 +61,42 @@ end
 
 local function configure()
   local nio = require("nio")
-  local golang = require(go.module)({})
-  local rust = require("neotest-rust")
-  local vitest = require("neotest-vitest")
+  local golang
   local registered = {}
 
   local function register(buf)
     if vim.bo[buf].buftype ~= "" then return end
     local path = vim.api.nvim_buf_get_name(buf)
     local ext, name = vim.fn.fnamemodify(path, ":e"), vim.fs.basename(path)
-    local adapter, marker
+    local marker
     if (ext == "go" or name == "go.mod") and vim.fn.executable("go") == 1 then
       -- The Go adapter's downward search can cache a shared parent without
       -- a go.mod, but its suite runner requires the module itself.
-      adapter, marker = golang, "go.mod"
+      marker = "go.mod"
     elseif (ext == "rs" or name == "Cargo.toml") and vim.fn.executable("cargo") == 1 then
-      adapter, marker = rust, "Cargo.toml"
+      marker = "Cargo.toml"
     elseif ext == "ts" or ext == "tsx" or ext == "js" or ext == "jsx" or ext == "coffee" then
-      adapter, marker = vitest, "package.json"
+      marker = "package.json"
     else
       return
     end
     local real = vim.uv.fs_realpath(path)
     local root = real and vim.fs.root(real, marker)
     if not root then return end
-    local key = adapter.name .. ":" .. root
+    local key = marker .. ":" .. root
     if registered[key] then return end
-    registered[key] = true
 
+    local adapter
+    if marker == "go.mod" then
+      golang = golang or require(go.module)({})
+      adapter = golang
+    elseif marker == "Cargo.toml" then
+      adapter = require("neotest-rust")
+    else
+      adapter = require("neotest-vitest")
+    end
     table.insert(require("neotest.config").adapters, scoped_adapter(adapter, marker, root))
+    registered[key] = true
   end
 
   require("neotest").setup({

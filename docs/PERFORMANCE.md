@@ -1,7 +1,6 @@
 # Startup and first-use performance
 
-This records the F1/F2 measurements and the Rust DAP loading change. Results
-were collected on 2026-12-16 on arm64 Darwin with Neovim
+These F1/F2 measurements ran on December 16 and 17, 2026 on arm64 Darwin with Neovim
 `0.14.0-nightly+8a7d6a8`, the Azithro app name, and the Rust fixture in
 `test-workflows/rust`.
 
@@ -57,7 +56,8 @@ include first LSP attachment. `profile-first-use.sh lsp` measures from the
 configuration's ZPack startup timestamp to Rust `LspAttach`, then reports
 relevant plugin states and the ZPack module-loader profile.
 
-The `test` mode measures the first Neotest process run in a fresh editor and
+The `test` mode reports synchronous `require("neotest")` time separately as
+`AZITHRO_NEOTEST_SETUP_MS`. The full first test time includes that setup and
 requires a passing result. The fixture's Cargo artifacts should already be
 built when comparing editor/plugin overhead. The `debug` mode waits for
 rust-analyzer, invokes the Rust debuggables mapping, selects its first target,
@@ -105,7 +105,75 @@ startup at 142.3 ms median (range 135 to 144 ms). Plugin installation was
 observed during setup. Do not use the initial baseline to attribute
 cross-series differences to the DAP change.
 
-## Decision
+## Neotest adapter loading
+
+On December 17, `scripts/profile-first-use.sh test` ran 12 times per
+snapshot, reversing the order each pair. Both snapshots used the development
+lock above, the same warm Rust fixture and the same profiling script. Only
+`lua/plugins/neotest.lua` differed. Compare the version at `434640d` with
+the project-based adapter loading change.
+
+| Rust first test, ms | All adapters | Matching adapters |
+| --- | ---: | ---: |
+| Neotest setup | 17.1 (14.1 to 19.6) | 11.2 (8.2 to 13.2) |
+| Through test callback | 354.9 (254.1 to 386.1) | 309.3 (248.9 to 380.2) |
+
+All 24 tests passed without loading DAP. The setup ranges did not overlap.
+The full runs varied too much to attribute their entire difference to setup.
+Neotest now requires an adapter when it finds a buffer with a matching
+project root. It reuses the Go adapter across modules.
+
+In one session, run `SPC tf` in a Rust test, open a Go test, wait for
+discovery, and run `SPC tf` again. Return to Rust and run `SPC tl`.
+The Go test ran again and `SPC ta` offered both roots. Vitest and DAP
+remained unloaded. Repeating with a Vitest 3.2.4 project instead of Go
+also passed both file runs, rerun-last and the two-root picker check.
+
+Timing `require("dap-go").setup()` on first DAP load
+in the Rust fixture took 0.14 to 0.23 ms across 16 fresh sessions.
+Keep Go setup with DAP so a test can start the debugger before any DAP key.
+With Delve on PATH and the editor started in the Go module root, the first
+Neotest debug action loaded DAP and Delve reported `PASS` for `TestHello`.
+Starting in the parent repository instead failed because Delve built outside
+the Go module. A successful Neotest callback alone did not catch that failure.
+
+## Themes and Mason Tool Installer
+
+Five interleaved rounds of `scripts/profile-startup.sh` compared four
+same-lock snapshots. The theme variant deferred Night Owl and Yukinord,
+and the installer variant loaded Mason Tool Installer on command. Cendre
+and Markview remained available at startup. Times are medians in ms (range).
+
+| Snapshot | Empty | Rust file |
+| --- | ---: | ---: |
+| Current | 82.8 (79.4 to 88.0) | 143.6 (138.3 to 144.4) |
+| Defer both themes | 79.0 (75.9 to 82.4) | 139.7 (136.1 to 141.3) |
+| Defer installer | 80.1 (77.7 to 81.2) | 142.1 (137.8 to 145.9) |
+| Defer themes and installer | 77.2 (76.0 to 83.0) | 137.4 (128.7 to 145.7) |
+
+The medians favor deferral, but all ranges overlap the baseline. Keep
+the current loading rules given the small sample and extra triggers.
+The probe verified `:MasonToolsClean`, `:MasonToolsInstall`,
+`:MasonToolsInstallSync`, `:MasonToolsUpdate` and `:MasonToolsUpdateSync`.
+All three themes changed the `Normal` highlight. Night Owl left
+`vim.g.colors_name` set to `cendre`, so that variable alone is not a
+reliable selection check.
+
+## Parser list
+
+Keep the 24 entries in `ensure_installed`. Compare the current list with
+`ensure_installed = {}` while leaving `auto_install = true` and installed
+parsers in place. In ten interleaved pairs with the development lock above,
+Tree-sitter manager setup took 1.909 ms median with the list and 1.589 ms
+without it. The median paired saving was only 0.054 ms, ranging from a
+0.379 ms slowdown to a 1.038 ms saving.
+
+Run `AZITHRO_PROFILE_RUNS=7 scripts/profile-startup.sh` for each snapshot,
+then reverse the order. The initial 5 to 6 ms startup difference disappeared
+or reversed. Both snapshots parsed the Rust file and had an active highlighter.
+This check did not measure downloads for a missing parser.
+
+## Rust debugging
 
 `lua/plugins/rust.lua` sets
 `rustaceanvim.dap.autoload_configurations = false`. This keeps the Rust DAP
@@ -115,13 +183,28 @@ confirmed that the mapping starts a real target, hits the source breakpoint,
 and can terminate the session. Cargo debuggables are no longer eagerly added
 to the generic nvim-dap configuration list; use the Rust debuggables command
 to query and launch them. The Nix adapter callback and manual `Launch
-executable` fallback remain configured. Project `.vscode/launch.json` loading
-was not separately exercised in this benchmark.
+executable` fallback remain configured.
 
-Night Owl, Yukinord, Mason Tool Installer, and the parser set were not deferred.
-The startup comparison did not isolate a reliable gain from changing their
-triggers, and changing them could delay theme selection, installation commands,
-or parser availability. Their individual costs were not benchmarked.
+On December 17, the local playground check exercised the Nix adapter
+callback with the installed Mason CodeLLDB binary:
+
+```sh
+AZITHRO_TOOL_PROVIDER=nix \
+AZITHRO_CODELLDB_COMMAND="$HOME/.local/share/nvim/mason/bin/codelldb" \
+AZITHRO_PROFILE_PROJECT_LAUNCH='Rust playground: launch greetings' \
+  scripts/profile-first-use.sh debug
+```
+
+The generic picker offered `Launch executable` and both project entries
+from `.vscode/launch.json`, with no Cargo entries. The Cargo target and
+named project launch both hit line 23 and terminated. The final warm Cargo
+run took 550.3 ms to stop. This is a functional check, not a new timing
+distribution. The manual fallback and attach entry were listed but not run.
+Set `AZITHRO_PROFILE_PROJECT_LAUNCH` to an exact launch name to check a
+different project, or omit it to run only the Cargo target.
+
+The Nix CodeLLDB callback now connects to `127.0.0.1`. On this host
+`localhost` resolved to `::1` first and nvim-dap did not retry IPv4.
 
 ## Limits
 
@@ -134,10 +217,6 @@ or parser availability. Their individual costs were not benchmarked.
 - The debug measurement starts after Rust LSP attachment and ends at the first
   breakpoint. It does not include LSP startup, debugger installation, or a
   natural process exit.
-- Project `.vscode/launch.json` behavior was not revalidated. The Rust DAP
-  autoload setting changed only eager Rust configuration registration.
-- Night Owl, Yukinord, Mason Tool Installer, and parser costs were not isolated
-  from the rest of startup.
 - These are headless measurements on one Darwin host. They do not measure
   interactive UI responsiveness, cold plugin downloads, other platforms, or
   other project sizes.

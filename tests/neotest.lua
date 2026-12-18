@@ -22,8 +22,12 @@ neotest.setup = function(opts)
 end
 local function is_go_test(file) return file:match("_test%.go$") ~= nil end
 local function is_vitest_test(file) return file:match("%.test%.ts$") ~= nil end
-package.loaded["neotest-golang"] = function() return { name = "go", is_test_file = is_go_test } end
-package.loaded["neotest-vitest"] = { name = "vitest", is_test_file = is_vitest_test }
+local go_setups = 0
+package.loaded["neotest-golang"] = function()
+  go_setups = go_setups + 1
+  return { name = "go", is_test_file = is_go_test }
+end
+package.preload["neotest-vitest"] = function() return { name = "vitest", is_test_file = is_vitest_test } end
 local base = vim.fn.tempname()
 local rust = {
   name = "rust",
@@ -36,7 +40,7 @@ local rust = {
     return path ~= "custom-target"
   end,
 }
-package.loaded["neotest-rust"] = rust
+package.preload["neotest-rust"] = function() return rust end
 vim.ui.select = function(choices, _, callback)
   assert(vim.deep_equal(choices, { "go:/mono/a", "go:/mono/b" }))
   picker = callback
@@ -67,15 +71,19 @@ vim.env.PATH = base
 vim.cmd.cd(base)
 local first = fixture("a/a_test.go")
 local nested = fixture("a/sub/sub_test.go")
-vim.cmd.edit("a/a_test.go")
+vim.cmd.edit(fixture("orphan_test.go"))
 spec.config()
+assert(go_setups == 0 and #adapters == 0)
+vim.cmd.edit("a/a_test.go")
 assert(#adapters == 1 and adapters[1].root(base) == base .. "/a")
 assert(not adapters[1].filter_dir("sub", "sub", base .. "/a"))
 assert(adapters[1].is_test_file(first) and not adapters[1].is_test_file(nested))
 vim.cmd.edit(nested)
+assert(go_setups == 1 and not package.loaded["neotest-rust"] and not package.loaded["neotest-vitest"])
 assert(#adapters == 2 and adapters[2].root(base) == base .. "/a/sub")
 assert(adapters[2].is_test_file(nested) and not adapters[2].is_test_file(first))
 vim.cmd.edit(fixture("tools/crate/src/lib.rs"))
+assert(not package.loaded["neotest-vitest"])
 assert(adapters[3] ~= rust and adapters[3].root(base) == base .. "/tools")
 scheduled = false
 assert(adapters[3].filter_dir("src", "src") and not adapters[3].filter_dir("build", "custom-target"))

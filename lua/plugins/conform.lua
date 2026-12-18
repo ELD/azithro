@@ -13,6 +13,7 @@ local by_ft = {
   rust = { "rustfmt" },
   sh = { "shfmt" },
   toml = { "taplo" },
+  zig = { "zigfmt" },
 }
 for _, ft in ipairs({
   "css", "graphql", "html", "javascript", "javascriptreact", "json", "jsonc",

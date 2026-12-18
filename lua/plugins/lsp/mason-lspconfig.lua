@@ -1,7 +1,7 @@
 local go = require("config.languages.go")
 local servers = {
   "bashls", "cssls", "eslint", go.server, "graphql", "html", "jsonls",
-  "lua_ls", "marksman", "tailwindcss", "taplo", "yamlls",
+  "lua_ls", "marksman", "tailwindcss", "taplo", "yamlls", "zls",
 }
 
 if require("config.runtime").tool_provider == "nix" then

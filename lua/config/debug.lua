@@ -31,11 +31,11 @@ local function executable_path(path, label)
   end
 end
 
-local function server(command, args)
+local function server(command, args, host)
   args[#args + 1] = "${port}"
   return {
     type = "server",
-    host = "localhost",
+    host = host or "localhost",
     port = "${port}",
     executable = { command = command, args = args },
   }
@@ -97,7 +97,8 @@ function M.codelldb_adapter()
   if liblldb and not readable(liblldb, "AZITHRO_LIBLLDB_PATH", "CodeLLDB library not found") then
     return
   end
-  return server(command, liblldb and { "--liblldb", liblldb, "--port" } or { "--port" })
+  -- CodeLLDB listens on IPv4, but localhost can resolve to ::1 first.
+  return server(command, liblldb and { "--liblldb", liblldb, "--port" } or { "--port" }, "127.0.0.1")
 end
 
 function M.tool_provider()

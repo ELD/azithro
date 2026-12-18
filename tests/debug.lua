@@ -6,11 +6,16 @@ vim.notify = function(message, level)
   error_message = message
 end
 
-local function resolve(name)
+local function resolve_adapter(name)
   local result
   error_message = nil
-  dap.adapters[name](function(adapter) result = adapter.executable end)
+  dap.adapters[name](function(adapter) result = adapter end)
   return result
+end
+
+local function resolve(name)
+  local adapter = resolve_adapter(name)
+  return adapter and adapter.executable
 end
 
 -- Stand in for Node without depending on a local toolchain or launching anything.
@@ -24,7 +29,8 @@ debug.setup_adapters(dap, "nix")
 assert(not resolve("pwa-node") and error_message:find("AZITHRO_JS_DEBUG_COMMAND"))
 vim.env.AZITHRO_JS_DEBUG_SERVER = root .. "/server.js"
 vim.fn.writefile({}, vim.env.AZITHRO_JS_DEBUG_SERVER)
-local js = resolve("pwa-node")
+local js_adapter = resolve_adapter("pwa-node")
+local js = js_adapter.executable
 assert(js.command == node and vim.deep_equal(js.args, { vim.env.AZITHRO_JS_DEBUG_SERVER, "${port}" }))
 vim.env.AZITHRO_JS_DEBUG_COMMAND = "relative"
 assert(not resolve("pwa-node") and error_message:find("absolute path"))
@@ -36,6 +42,8 @@ vim.env.AZITHRO_LIBLLDB_PATH = root .. "/liblldb"
 assert(not resolve("codelldb") and error_message:find("library not found"))
 vim.fn.writefile({}, vim.env.AZITHRO_LIBLLDB_PATH)
 assert(vim.deep_equal(resolve("codelldb").args, { "--liblldb", vim.env.AZITHRO_LIBLLDB_PATH, "--port", "${port}" }))
+assert(resolve_adapter("codelldb").host == "127.0.0.1",
+  "CodeLLDB must use IPv4 loopback because nvim-dap tries only the first localhost address")
 
 local script = root .. "/js-debug/src/dapDebugServer.js"
 local pkg = { is_installed = function() return false end, get_install_path = function() return root end }
@@ -55,9 +63,15 @@ local original_virtual_text = package.loaded["nvim-dap-virtual-text"]
 local original_dap_go = package.loaded["dap-go"]
 local original_command_lookup = vim.api.nvim_get_commands
 package.loaded["config.runtime"] = { tool_provider = "nix" }
+local project_launch = {
+  name = "Rust project launch",
+  type = "codelldb",
+  request = "launch",
+  program = "${workspaceFolder}/target/debug/project",
+}
 local configured_dap = {
   adapters = {},
-  configurations = {},
+  configurations = { rust = { project_launch } },
   listeners = { before = { attach = {}, launch = {}, event_terminated = {}, event_exited = {} } },
 }
 package.loaded.dap = configured_dap
@@ -68,6 +82,18 @@ package.loaded["dap-go"] = { setup = function() end }
 vim.api.nvim_get_commands = function() return { DapNew = true } end
 dofile("lua/plugins/dap.lua").config()
 vim.api.nvim_get_commands = original_command_lookup
+
+local rust_configurations = configured_dap.configurations.rust
+assert(rust_configurations[1] == project_launch, "Rust setup replaced a project launch configuration")
+assert(#rust_configurations == 2, "Rust setup should add only the manual fallback")
+assert(rust_configurations[2].name == "Launch executable"
+  and rust_configurations[2].type == "codelldb"
+  and rust_configurations[2].request == "launch"
+  and rust_configurations[2].cwd == "${workspaceFolder}"
+  and type(rust_configurations[2].program) == "function",
+  "Rust manual executable fallback is incomplete")
+dofile("lua/plugins/dap.lua").config()
+assert(#configured_dap.configurations.rust == 2, "Rust setup duplicated its manual fallback")
 
 for _, language in ipairs({ "javascript", "javascriptreact", "typescript", "typescriptreact" }) do
   local configurations = configured_dap.configurations[language]

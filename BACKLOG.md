@@ -639,13 +639,15 @@ Conform, Neotest, and DAP workflows when restoring older shortcuts.
   - **Done when:** reopening a project restores the intended files and layout
     without reviving stale tasks or selecting another project's launch targets.
 
-- [ ] **W6 — Validate complete workflows on the deployed provider.**
+- [x] **W6 — Validate complete workflows on the deployed provider.**
   - [Deployed Mason results, 2026-12-17](docs/WORKFLOW-VALIDATION.md):
     Go, Rust and TypeScript passed attachment, navigation, diagnostics, save
     formatting, CLI checks and Neotest file/nearest runs on `1da53cc`.
     Go and Rust hit breakpoints. ESLint diagnostics and fixes passed.
-    Cabal passed, but Haskell editor checks need the newer config, HLS
-    and Fourmolu. The deployed Go formatter chain passed after Mason installed
+    On `434640d`, HLS attached, diagnosed errors, formatted on save and
+    navigated between modules in one Cabal component. Cross-component lookup
+    passed with opt-in whole-project loading. Cabal build, test and REPL mappings passed.
+    The deployed Go formatter chain passed after Mason installed
     `gofumpt`. Direct and compiled TypeScript hit source breakpoints with
     the installed adapter. The short compiled fixture needed `stopOnEntry`.
   - Extend M3 with a per-language record of what ran: first-file attachment,
@@ -670,48 +672,69 @@ Conform, Neotest, and DAP workflows when restoring older shortcuts.
   - **Done when:** record reproducible before/after results on the same machine,
     app, lock and project, including any delay shifted to the first action.
 
-- [ ] **F2 — Defer work that the current project does not need.**
-  - [Rust DAP results](docs/PERFORMANCE.md#measurements): loader time at
-    attachment fell from 14.2 to 2.0 ms. Neotest passed and CodeLLDB hit a
-    breakpoint. Project launch selection and individual theme, installer
-    and parser measurements remain open.
-  - Opening Rust loaded DAP, DAP UI, virtual text and `nvim-dap-go`. In a
-    disposable check, `dap.autoload_configurations = false` kept them unloaded
-    until `require("dap")` while Rust attached and `SPC dD` remained mapped.
-    Verify actual debugging before adopting this. Compare the loss of automatic
-    Cargo entries in the generic picker with `:RustLsp debuggables`. Preserve
-    the Nix adapter, manual executable fallback and project launch configurations.
-  - Measure deferring Night Owl and Yukinord, command-loading Mason Tool
-    Installer, and reducing the initial parser list. Keep Cendre and Markview
-    available at startup. Check color selection and all installer commands.
-  - If first-use timing warrants it, evaluate per-project Neotest adapters and
-    Go-only DAP setup. Preserve mixed-language discovery, W4 suite selection,
-    rerun-last, the Rust fast-event workaround and test-first DAP loading.
+- [x] **F2 — Defer work that the current project does not need.**
+  - [Measurements and first-use checks](docs/PERFORMANCE.md): Rust DAP
+    deferral cut loader time at attachment from 14.2 to 2.0 ms. Cargo and
+    project launches hit breakpoints. The manual fallback remained available.
+  - Loading Neotest adapters by project reduced median Rust test setup from
+    17.1 to 11.2 ms. Mixed-language discovery, suite selection, rerun-last
+    and test-first DAP loading passed.
+  - Keep the existing theme, installer, parser and Go DAP loading rules.
+    Measurements did not justify extra triggers.
   - **Done when:** F1 shows a measurable benefit and W6 confirms first-use
     behavior. Keep the simpler setup when extra triggers offer no clear gain.
 
 ## P3 — Add only when real projects need them
 
-- [ ] **E1 — Additional test adapters and coverage.** Inventory actual projects
+- [x] **E1 — Additional test adapters and coverage.** The workspace includes
+  Vitest, a nested `node --test` package and Jest projects with `coverage`
+  and `test:coverage` scripts. A disposable npm package passed one Node test
+  via `npm run test`. W6 covers Vitest. Use project scripts for the rest
+  (README). Defer new adapters and overlays until a script proves insufficient.
+  Inventory actual projects
   before adding Jest, Node test runner, or coverage integration. **Done when:**
   a demonstrated project need is covered with a tested, documented workflow;
   explicitly defer unsupported runners rather than implying universal support.
 
-- [ ] **E2 — Backend task and database entry points.** Start with existing
+- [x] **E2 — Backend task and database entry points.**
+  [Project tasks](README.md#project-tasks) covers nested npm scripts,
+  Just recipes and Lazysql. Real npm and Just jobs wrote markers in a
+  disposable directory with spaces through Neovim. `bash tests/run.sh`
+  passed, including package selection and cancellation. `lazysql --help`
+  confirmed picker mode. No database connection was tested.
+  Keep output in terminal buffers. Defer persisted logs until needed across
+  sessions, SQL completion until a schema source is selected, and remote
+  debugging until a project supplies adapter and path mappings.
+  Start with existing
   terminal tools such as Just and Lazysql for service tasks, migrations, and
   database access. Include package-script discovery and execution in the
   selected package directory. Evaluate persistent task output, SQL intelligence, and
   container/remote debugging separately. **Done when:** selected real workflows
   are accessible without unnecessary competing integrations.
 
-- [ ] **E3 — Review UI overlap and compatibility cost.** Assess actual usage of
+- [x] **E3 — Review UI overlap and compatibility cost.**
+  [Workflow distinctions](README.md#notes) justify retaining both file
+  views and all three symbol entry points. Headless checks with installed
+  plugins opened editable Oil, Snacks Explorer and a Markdown Aerial outline
+  and confirmed Trouble registered `symbols`. These checks establish available
+  workflows, not personal usage frequency. No new failure warranted changing
+  private APIs, native components, the loader or parser manager.
+  Assess actual usage of
   Oil versus Snacks Explorer and Aerial versus Trouble/picker symbol views.
   Revisit private UI APIs, native components, and loader/parser-manager choices
   only where maintenance or reliability evidence warrants it. **Done when:**
   retained overlaps have clear purposes and any simplification preserves the
   workflows in use. No blanket plugin replacement is implied.
 
-- [ ] **E4 — Revisit optional Spartanvim integrations.** Assess Zig's `zls`,
+- [x] **E4 — Revisit optional Spartanvim integrations.**
+  Workspace inventory found Zig builds and a Scala kata. Zig was on PATH,
+  but `zls`, Metals and `sbt` were absent. Defer `zls` until a matching Zig
+  toolchain is selected and Metals until the Scala build can be validated.
+  [Existing entry points](README.md#notes) cover long messages, search and
+  selections. Defer automatic Noice splits and dedicated OpenCode ask,
+  explain, review and diagnostics prompts. No workflow required automatic
+  context sharing. Checked the opt-in `99` mappings and provider configuration.
+  Assess Zig's `zls`,
   Scala Metals, Noice's long-message splits and dedicated OpenCode prompts
   for ask, explain, review, diagnostics and selections. Compare with current
   Snacks UI and opt-in `99`. **Done when:** each requested workflow has a

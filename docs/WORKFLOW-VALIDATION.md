@@ -191,21 +191,78 @@ bash "$AZITHRO/tests/deployed-provider.sh" app/Main.hs
 ```
 
 The build and one test passed. The executable and REPL both returned `42`.
-Neovim detected `haskell`, but neither `haskell-language-server-wrapper`
-nor `fourmolu` was executable. No client attached. The deployed revision
-lacks `SPC Hb`, `SPC Ht` and `SPC Hi`. The headless probe also reported
-Blink and Mason module-load errors. Repeat the editor check after deployment
-with a matching HLS and Fourmolu, including definition lookup, an intentional
-type error and formatting on save.
+On `1da53cc`, Neovim detected `haskell` but lacked HLS, Fourmolu and the
+Haskell mappings. The CLI results above cover Cabal directly.
+
+### Haskell after Home Manager activation on 2026-12-17
+
+The system flake pinned `434640d888598a32fe9d0436eae2a28e2f8166ae`.
+The deployed Lua files in `/nix/store/i8fl4lsvhlxr2ibq3dj82hpvsrayahf8-source`
+matched that checkout. The app lock SHA-256 was
+`e9708a1beb31cd58d7740f40bf15d24f660195404dc9771d57768641d168e0de`.
+The `nvim` Mason wrapper exposed HLS `2.15.0.0` built for the active GHC
+`9.12.4.20261102`, Fourmolu `0.19.0.1` and Cabal `3.18.1.0`.
+
+Open `app/Main.hs` first in the Cabal fixture above with `packages: .`
+in `cabal.project`. HLS attached at that root. Replacing `answer` with
+`missingW6Name` produced `Variable not in scope: missingW6Name`. Restoring
+the call and saving changed `main=print(answer)` to `main = print (answer)`.
+The deployed mappings ran in the project root:
+
+- `SPC Hb` ran `cabal build all` and linked the executable.
+- `SPC Ht` ran `cabal test all` and passed one test.
+- `SPC Hi` opened `cabal repl`. Evaluating `answer` returned `42`.
+
+All three terminal jobs exited successfully. Haskell uses Cabal for tests
+and GHCi for interactive evaluation. No Haskell DAP adapter is configured.
+
+Definition lookup depended on the Cabal component boundary. In the
+executable importing the library, hover resolved `answer :: Int` but HLS
+returned no definition location. With HLS 2.15, start the wrapper without
+a file and run this before opening `app/Main.hs`:
+
+```vim
+:lua vim.lsp.config("hls", { settings = { haskell = { componentsLoading = "multi: whole-project" } } })
+:edit app/Main.hs
+```
+
+Definition lookup on `answer` then opened `src/Answer.hs` without first
+opening the library. The implicit Cabal cradle worked. Neither `multi-repl:
+True` nor an explicit component map in `hie.yaml` alone fixed lookup.
+Keep this opt-in because it asks HLS to load the whole project.
+
+To reproduce cross-module lookup within one executable using the default
+settings, run in a fresh directory:
+
+```sh
+mkdir app
+printf 'packages: .\n' > cabal.project
+cat > demo.cabal <<'EOF'
+cabal-version: 3.0
+name: demo
+version: 0.1.0.0
+executable demo
+  main-is: Main.hs
+  other-modules: Answer
+  hs-source-dirs: app
+  build-depends: base
+  default-language: Haskell2010
+EOF
+printf 'module Answer where\nanswer :: Int\nanswer = 42\n' > app/Answer.hs
+printf 'module Main where\nimport Answer\nmain :: IO ()\nmain = print answer\n' > app/Main.hs
+CABAL_DIR="$PWD/cabal" bash "$AZITHRO/tests/deployed-provider.sh" app/Main.hs
+```
+
+After HLS attaches, put the cursor on `answer` on line 4 and run
+`:lua vim.lsp.buf.definition()`. Neovim opened `app/Answer.hs` at line 3.
 
 ## Gaps and limits
 
-- The deployed app is the store-backed `1da53cc` profile, not the newer
-  working tree. This does not validate recent W1 project launch selection,
-  W3 format toggles, W4 suite controls, or newer Rust mappings.
+- Go, Rust and TypeScript results refer to `1da53cc`. They do not validate
+  the newer W1 project launch selection, W3 format toggles, W4 suite controls
+  or newer Rust mappings.
 - CodeLLDB expression evaluation remains open.
-- HLS and Fourmolu were absent, so the declared Haskell editor workflow remains
-  pending. Parser highlighting, completion, interactive UI behavior and Linux
+- Parser highlighting, completion, interactive UI behavior and Linux
   runtime behavior were not tested.
 - These checks cover small disposable projects on one Darwin host.
   They do not validate fresh Mason installs, system activation, monorepo

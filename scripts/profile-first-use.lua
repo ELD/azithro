@@ -51,6 +51,7 @@ function M.first_test()
   print("AZITHRO_TEST_DAP_PRELOADED=" .. tostring(dap_preloaded))
   local started = vim.uv.hrtime()
   local neotest = require("neotest")
+  local loaded = vim.uv.hrtime()
   local finished, finished_ns, success, detail = false, nil, nil, nil
   neotest.run.run(file, function(ok, result)
     finished, success, detail = true, ok, result
@@ -72,6 +73,7 @@ function M.first_test()
       and counts.running == 0
       and counts.passed + counts.failed + counts.skipped > 0
   end, 25)
+  print(string.format("AZITHRO_NEOTEST_SETUP_MS=%.1f", (loaded - started) / 1e6))
   print(string.format(
     "AZITHRO_FIRST_TEST_MS=%.1f callback=%s adapter=%s dap_loaded=%s counts=%s reported=%s detail=%s",
     (finished_ns - started) / 1e6,

@@ -385,6 +385,27 @@ Use `:AzithroHealth` to inspect discovered roots without starting discovery.
 and arguments/strategy, including DAP. It can therefore rerun another project
 after switching buffers. With no previous run, Neotest reports "No tests run yet".
 
+For Node's test runner, Jest and coverage, use the package's own scripts.
+In an npm package directory, `npm run` lists them. Run `npm run test`,
+`npm run coverage` or `npm run test:coverage` only if defined. Read the
+runner's output and coverage report directly. These scripts do not populate
+Neotest, support its nearest-test mappings or add coverage overlays.
+
+## Project tasks
+
+- `:AzithroNpmScript [directory]` lists scripts in that directory's
+  `package.json`. Omit the directory to use the current file's nearest
+  package. For example, `:AzithroNpmScript apps/api` runs the selected
+  script in `apps/api`, even when the repository root has its own scripts.
+  Use the project's CLI directly for other package managers.
+- `:AzithroJust [directory]` lists public recipes for services, migrations
+  and other tasks. For required arguments, run `just recipe args` in a terminal.
+- `:AzithroLazysql [directory]` opens Lazysql's connection picker.
+
+Just and Lazysql default to the editor's working directory. Each command uses
+the executable on PATH and opens a terminal split. Use `<C-\><C-n>` to
+inspect scrollback. Close the split with `:q` after the process exits.
+
 ## API And WebSocket Testing
 
 The `.http` and `.rest` mappings use `kulala.nvim`. Kulala downloads its
@@ -592,6 +613,18 @@ behavior. See [the test notes](tests/README.md) to try a clean startup with
 real plugins or [the Nix notes](nix/README.md) for Home Manager checks.
 
 ## Notes
+
+Use `-` for editable directory listings in Oil and `<leader>e` for a
+project tree alongside the file. Aerial gives an outline (`<leader>oo`)
+and next/previous symbol jumps (`<leader>on` and `<leader>op`), including
+Markdown without an LSP. Trouble's `<leader>xs` leaves focus in the editor.
+Use `<leader>ss` or `<leader>sS` to filter document or workspace symbols
+when the server supports them.
+
+Use `<leader>n` for notification history and `:vertical new | put =execute('messages')`
+for a scrollable copy of message history. With `AZITHRO_AI_ENABLED=1`,
+use `<leader>9s` for search, visual `<leader>9v` for a selection request
+and `<leader>9x` to cancel. Review edits after a visual request.
 
 - `noice.nvim` was intentionally removed during cleanup; Snacks already handles the current notification/input/picker needs.
 - `ts_ls` and `rust_analyzer` remain Mason-installed in standalone mode, but are not enabled directly.

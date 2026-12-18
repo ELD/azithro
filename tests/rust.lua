@@ -1,5 +1,16 @@
-require("plugins.rust").init()
-local server = vim.g.rustaceanvim.server
+local rust_plugin = require("plugins.rust")
+rust_plugin.init()
+local rust = vim.g.rustaceanvim
+local server = rust.server
+
+assert(rust.dap.autoload_configurations == false,
+  "Cargo targets must stay in Rustaceanvim's debuggables picker")
+local rust_keys = {}
+for _, key in ipairs(rust_plugin.keys) do
+  rust_keys[key[1]] = key[2]
+end
+assert(rust_keys["<leader>dD"] == "<cmd>RustLsp debuggables<cr>",
+  "Rust debug mapping must use Rustaceanvim's Cargo picker")
 
 -- Rustaceanvim mutates the evaluated settings when it reads workspace JSON.
 local first = server.settings("/first", server.default_settings)
