@@ -93,8 +93,8 @@ return {
     notifier = { enabled = true },
     picker = {
       enabled = true,
-      layout = { preset = "sidebar", position = "right" },
       sources = {
+        explorer = { layout = { preset = "sidebar", layout = { position = "right" } } },
         projects = {
           confirm = function(picker, item)
             require("config.sessions").open_project(picker, item)
@@ -120,7 +120,7 @@ return {
     picker("<leader>,", "buffers", "Buffers"),
     picker("<leader>/", "grep", "Grep"),
     picker("<leader>:", "command_history", "Command History"),
-    { "<leader>e", function() Snacks.explorer({ layout = { layout = { position = "right" } } }) end, desc = "File Explorer" },
+    { "<leader>e", function() Snacks.explorer() end, desc = "File Explorer" },
 
     picker("<leader>fb", "buffers", "Buffers"),
     { "<leader>fc", function() Snacks.picker.files({ cwd = vim.fn.stdpath("config") }) end, desc = "Find Config File" },
